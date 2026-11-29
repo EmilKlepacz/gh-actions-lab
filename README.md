@@ -1,6 +1,6 @@
 # gh-actions-lab
 
-A minimal Java 21 / Spring Boot 3.5 application using Maven, PostgreSQL 17,
+A minimal Java 21 / Spring Boot 4.1 application using Maven, PostgreSQL 17,
 Flyway, JUnit 5, and Mockito. `GET /` returns `Hello, world!` as plain text,
 read from a greeting seeded by the initial Flyway migration.
 
