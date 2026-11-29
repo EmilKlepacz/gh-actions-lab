@@ -1,8 +1,8 @@
 # T3 local change and review flow
 
-Use this reusable prompt to implement one change in the existing checkout,
-with independent Claude review. Leave the changes local and uncommitted so
-they remain visible in the project currently open in IntelliJ.
+Use this reusable prompt to launch one new Codex implementation thread in the
+existing checkout, with independent Claude review. Leave the changes local
+and uncommitted so they remain visible in the project currently open in IntelliJ.
 
 ## Start a session
 
@@ -18,23 +18,53 @@ Acceptance criteria: <describe the expected behavior>
 
 Replace the placeholders before sending. Reading this file alone does not
 start the workflow. If the change description is missing, ask for it before
-editing files. An existing worktree or the original repository folder is
-fine; use whichever folder the thread is already attached to.
+launching a thread or editing files. An existing worktree or the original
+repository folder is fine; keep the same checkout and branch.
+
+## Create the implementation thread in the existing checkout
+
+Record the absolute path of the current checkout and its current branch.
+Start exactly one new top-level Codex thread through T3's `t3_thread_launch`:
+
+- If the current checkout is the project's original repository folder, use
+  `workspaceStrategy.type`: `root`.
+- If the current checkout is an existing worktree, use
+  `workspaceStrategy.type`: `existing_worktree` and set
+  `workspaceStrategy.worktreePath` to that checkout's absolute path.
+- Never use `workspaceStrategy.type`: `worktree`. Do not supply a new branch
+  or base ref, fetch or pull changes, or run setup that changes the checkout.
+
+Use Codex for the new thread. Read `orchestrator_capabilities` to resolve the
+available provider/model if needed. Include the complete working rules and
+implementation workflow below, the change, acceptance criteria, expected
+checkout path, and expected branch in its initial message. Tell it that this
+thread-creation step has already been completed and must not be repeated.
+
+The new thread must verify its checkout path and branch before editing. If
+they differ from the expected values, stop and report the mismatch rather
+than creating a checkout or switching branches. If binding the existing
+checkout is unavailable, report that limitation instead of creating a worktree.
+
+Return the new thread's link. Follow the launch tool's instructions to read
+or wait for the thread. The launching thread must not implement changes or
+launch a second implementation thread for this task.
 
 ## Working rules
 
-- Implement in the current thread and current checkout. Do not launch another
-  implementation thread, create another worktree, or switch branches.
+- The newly launched Codex thread implements in the existing checkout. It must
+  not launch another implementation thread, create a worktree, or switch branches.
 - Do not stage files, commit, amend, stash, reset, push, or create a PR.
   Preserve the user's existing staged and unstaged changes.
 - Use a separate delegated Claude reviewer in the same checkout. The reviewer
-  inspects code and reports findings; only the implementation thread edits.
+  reviews the task's changes as if reviewing a pull request, even though no
+  PR is created. It independently inspects the diff and surrounding code and
+  reports actionable findings; only the implementation thread edits.
 - Do not run another implementation task in this same folder concurrently.
   IntelliJ and the agents share these files; user edits are visible immediately.
 - Keep review records outside the repository so they do not become project
   changes. Do not include credentials or ignored local files in review records.
 
-## Workflow for the current Codex thread
+## Workflow for the new Codex implementation thread
 
 1. Read applicable repository instructions. Report the current checkout path
    and branch so the user can confirm which IntelliJ project receives edits.
@@ -68,14 +98,25 @@ fine; use whichever folder the thread is already attached to.
    checkout path, baseline HEAD and pre-existing changes, task-specific diff,
    new and deleted files, snapshot identifier and digest, snapshot location,
    and validation results. The reviewer receives only its supplied task, not
-   the parent conversation. Ask Claude to:
+   the parent conversation. Explicitly tell Claude: "Review these changes as
+   you would review a pull request." Ask Claude to:
    - Inspect the implementation independently, including relevant surrounding
      code and new files that ordinary `git diff` does not show.
+   - Look for defects introduced by the change: incorrect behavior,
+     regressions, compatibility issues, security problems, and missing tests
+     for meaningful failure cases. Assess the implementation against the
+     requirements; passing checks alone do not establish correctness.
+   - Keep findings focused on concrete, actionable issues in the task's
+     changes. Avoid speculative concerns, unrelated pre-existing issues,
+     and style preferences unless they violate repository requirements.
    - Verify that the relevant files match the snapshot before and after review.
    - Make no edits, Git index changes, commits, branch changes, or PR actions;
      launch no subagents and do not watch PRs.
-   - Report actionable findings with file/line references, impact, and the
-     reviewed snapshot identifier and digest.
+   - Present findings first, ordered by severity, as PR review comments.
+     Give each finding a priority, a concise title, a precise file/line
+     reference, the triggering conditions, and the resulting impact. Explain
+     why it needs fixing and suggest a correction when useful. Include the
+     reviewed snapshot identifier and digest in the report.
    - Explicitly state when no actionable findings remain, or when concurrent
      edits prevent a reliable review of the snapshot.
 
