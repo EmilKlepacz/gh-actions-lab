@@ -1,0 +1,7 @@
+spring:
+  application:
+    name: gh-actions-lab
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/gh_actions_lab}
+    username: ${DB_USERNAME:gh_actions_lab}
+    password: ${DB_PASSWORD:gh_actions_lab}
