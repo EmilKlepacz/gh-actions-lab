@@ -1,0 +1,67 @@
+services:
+  postgres:
+    image: postgres:17.12
+    ports:
+      - "127.0.0.1:5432:5432"
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      EXPENSE_DB_USERNAME: ${EXPENSE_DB_USERNAME:?Set EXPENSE_DB_USERNAME in .env}
+      EXPENSE_DB_PASSWORD: ${EXPENSE_DB_PASSWORD:?Set EXPENSE_DB_PASSWORD in .env}
+      BUDGET_DB_USERNAME: ${BUDGET_DB_USERNAME:?Set BUDGET_DB_USERNAME in .env}
+      BUDGET_DB_PASSWORD: ${BUDGET_DB_PASSWORD:?Set BUDGET_DB_PASSWORD in .env}
+      NOTIFICATION_DB_USERNAME: ${NOTIFICATION_DB_USERNAME:?Set NOTIFICATION_DB_USERNAME in .env}
+      NOTIFICATION_DB_PASSWORD: ${NOTIFICATION_DB_PASSWORD:?Set NOTIFICATION_DB_PASSWORD in .env}
+    volumes:
+      - service_databases:/var/lib/postgresql/data
+      - ./infrastructure/postgres/init.sql:/docker-entrypoint-initdb.d/01-provision.sql:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "postgres"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 10s
+
+  expense-service:
+    build: ./services/expense-service
+    image: gh-actions-lab/expense-service:local
+    ports:
+      - "8081:8080"
+    environment:
+      SPRING_PROFILES_ACTIVE: postgres
+      DB_URL: jdbc:postgresql://postgres:5432/expense_db
+      DB_USERNAME: ${EXPENSE_DB_USERNAME:?Set EXPENSE_DB_USERNAME in .env}
+      DB_PASSWORD: ${EXPENSE_DB_PASSWORD:?Set EXPENSE_DB_PASSWORD in .env}
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  budget-service:
+    build: ./services/budget-service
+    image: gh-actions-lab/budget-service:local
+    ports:
+      - "8082:8080"
+    environment:
+      SPRING_PROFILES_ACTIVE: postgres
+      DB_URL: jdbc:postgresql://postgres:5432/budget_db
+      DB_USERNAME: ${BUDGET_DB_USERNAME:?Set BUDGET_DB_USERNAME in .env}
+      DB_PASSWORD: ${BUDGET_DB_PASSWORD:?Set BUDGET_DB_PASSWORD in .env}
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  notification-service:
+    build: ./services/notification-service
+    image: gh-actions-lab/notification-service:local
+    ports:
+      - "8083:8080"
+    environment:
+      SPRING_PROFILES_ACTIVE: postgres
+      DB_URL: jdbc:postgresql://postgres:5432/notification_db
+      DB_USERNAME: ${NOTIFICATION_DB_USERNAME:?Set NOTIFICATION_DB_USERNAME in .env}
+      DB_PASSWORD: ${NOTIFICATION_DB_PASSWORD:?Set NOTIFICATION_DB_PASSWORD in .env}
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+volumes:
+  service_databases:

@@ -1,69 +1,146 @@
 # gh-actions-lab
 
-A minimal Java 21 / Spring Boot 4.1 application using Maven, PostgreSQL 17 or embedded H2,
-Flyway, JUnit 5, and Mockito. `GET /` returns `Hello, world!` as plain text,
-read from a greeting seeded by the initial Flyway migration.
+Three independent Java 21 / Spring Boot 4.1.3 applications each have their own
+Maven wrapper, Docker build, datasource and Flyway migration history.
 
-## Run locally
+| Service | Host port | Database | `GET /api/hello` response |
+| --- | --- | --- | --- |
+| expense-service | 8081 | expense_db | Hello from Expense Service |
+| budget-service | 8082 | budget_db | Hello from Budget Service |
+| notification-service | 8083 | notification_db | Hello from Notification Service |
 
-Install JDK 21 (set `JAVA_HOME` if needed). The Maven
-wrapper downloads Maven on its first run; no Maven installation is required.
+## Run the PostgreSQL stack
 
-### H2 (no database installation required)
+Docker Compose starts one PostgreSQL instance and waits for its TCP health check
+before starting the three applications. Each application uses the `postgres`
+Spring profile and connects to its database at `postgres:5432` on the Compose
+network. Each database has a dedicated login and owner. The other application
+logins do not have permission to connect.
 
-Activate the `h2` Spring profile:
-
-```sh
-./mvnw spring-boot:run -Dspring-boot.run.profiles=h2
-```
-
-H2 runs in memory inside the application. Data is lost when the application
-stops; Flyway recreates the schema and seeded greeting on the next start.
-This profile uses its own URL and credentials, ignoring the PostgreSQL
-`DB_URL`, `DB_USERNAME`, and `DB_PASSWORD` variables. Standard Spring Boot
-`SPRING_DATASOURCE_*` variables can still override the H2 settings.
-
-### PostgreSQL (default)
-
-Install Docker with Compose, then run without an active Spring profile:
+From the repository root, copy the local settings if you don't already have an
+`.env` file. Before the first startup, set a password for the `postgres`
+administrator and a distinct username and password for each application. Use
+three different application usernames, separate from the administrator. Git
+ignores `.env`.
 
 ```sh
-docker compose up -d --wait
-./mvnw spring-boot:run
+cp -n .env.example .env
+# Edit .env before starting the stack.
+docker compose up --build -d
+docker compose ps
 ```
 
-### Check the application
-
-For either database, in another terminal:
+Once the applications have started, check the endpoints.
 
 ```sh
-curl http://localhost:8080/
-# Hello, world!
+curl http://localhost:8081/api/hello
+curl http://localhost:8082/api/hello
+curl http://localhost:8083/api/hello
 ```
 
-Flyway applies `src/main/resources/db/migration` automatically at startup.
-For PostgreSQL, the local database is `gh_actions_lab` on port 5432, with username and password
-`gh_actions_lab`. These are development credentials. Override `DB_URL`,
-`DB_USERNAME`, and `DB_PASSWORD` for another PostgreSQL database; `DB_URL` is a
-JDBC URL, for example `jdbc:postgresql://localhost:5432/gh_actions_lab`.
-Spring Boot also accepts its standard `SPRING_DATASOURCE_*` environment variables.
-
-Stop Docker-managed PostgreSQL with `docker compose down`. Data persists in a named volume;
-`docker compose down -v` deletes the local database and its data.
-
-## Test and package
+To connect from the host, use a PostgreSQL client on `127.0.0.1:5432`. For
+example, with the example Expense username, enter the password you configured
+for `EXPENSE_DB_PASSWORD` when prompted.
 
 ```sh
-./mvnw test                     # unit tests + H2 HTTP/Flyway test; no external database required
-./mvnw verify -Ppostgres-it      # also starts the app and tests HTTP + Flyway against PostgreSQL
-./mvnw package                  # produces target/gh-actions-lab-0.0.1-SNAPSHOT.jar
-java -jar target/gh-actions-lab-0.0.1-SNAPSHOT.jar
-# Or use embedded H2:
-java -jar target/gh-actions-lab-0.0.1-SNAPSHOT.jar --spring.profiles.active=h2
+psql -h 127.0.0.1 -p 5432 -U expense_app -d expense_db -W
 ```
 
-Start PostgreSQL before the integration test and use a dedicated test database
-when overriding the connection settings. Leave the `h2` Spring profile inactive
-for the PostgreSQL integration build. The integration test runs migrations
-and expects the initial seeded greeting. GitHub Actions runs the complete
-`verify -Ppostgres-it` build against a PostgreSQL service on each PR and push to main.
+In `psql`, use `\dt` to list tables and use the following query to inspect the
+history for the connected database.
+
+```sql
+SELECT * FROM flyway_schema_history ORDER BY installed_rank;
+```
+
+To rebuild just Expense while the other services and PostgreSQL continue running, use the following commands.
+
+```sh
+docker compose up -d --build --no-deps expense-service
+docker compose logs expense-service
+```
+
+If the image and configuration are unchanged, Compose may keep the existing
+container. Add `--force-recreate` to the rebuild command to restart it anyway.
+
+Follow the logs from all four containers with `docker compose logs -f`. Press
+Ctrl-C to leave the log stream. To stop the stack and keep the database volume,
+run `docker compose down`. Adding `--volumes` permanently deletes the
+`service_databases` volume, including all three databases and their migration
+histories.
+
+## Run a service with H2
+
+Install JDK 21 and set `JAVA_HOME` if needed. Each wrapper downloads Maven
+3.9.11 on first use. The `h2` profile is the default when no active Spring
+profile is specified. Each JVM creates its own service-named, in-memory H2
+database in PostgreSQL compatibility mode. It needs no PostgreSQL instance or
+local credentials. Its data lasts for the lifetime of the JVM.
+
+Stop any Compose application that occupies the host port you want to use, for
+example with `docker compose stop expense-service`. From the repository root,
+run any of these commands in a separate terminal.
+
+```sh
+(cd services/expense-service && ./mvnw spring-boot:run -Dspring-boot.run.profiles=h2 -Dspring-boot.run.arguments=--server.port=8081)
+(cd services/budget-service && ./mvnw spring-boot:run -Dspring-boot.run.profiles=h2 -Dspring-boot.run.arguments=--server.port=8082)
+(cd services/notification-service && ./mvnw spring-boot:run -Dspring-boot.run.profiles=h2 -Dspring-boot.run.arguments=--server.port=8083)
+```
+
+Use the same endpoint checks as above. To verify, package and run a single
+service with the default profile on port 8080, run the following commands.
+
+```sh
+cd services/expense-service
+./mvnw verify
+java -jar target/app.jar
+```
+
+For a host JVM using `postgres`, set `SPRING_PROFILES_ACTIVE=postgres` and
+export the service's `DB_USERNAME` and `DB_PASSWORD`. The default JDBC URL
+connects to its database on localhost. Set `DB_URL` to override it.
+
+## Run the tests
+
+From any service directory, for example `services/expense-service`, use JDK 21
+and that service's Maven wrapper.
+
+| Command | Tests |
+| --- | --- |
+| `./mvnw test` | Controller unit test, with no Spring context or database |
+| `./mvnw verify` | Unit test and H2 integration tests |
+| `./mvnw verify -Ppostgres-it` | Unit test and integration tests on both H2 and PostgreSQL |
+
+The PostgreSQL profile requires a running Docker-compatible daemon. Testcontainers
+starts a temporary PostgreSQL database for the service. The tests run independently
+of Compose and local database credentials. On both engines the integration tests
+call `GET /api/hello` on a random port and check the Flyway history and service table.
+
+Surefire runs the controller unit tests with JUnit Jupiter 5. Failsafe uses Spring
+Boot 4.1.3's managed JUnit Jupiter 6 for the Spring Framework 7 test extension.
+
+Each service has a GitHub Actions workflow that runs the PostgreSQL-inclusive
+command on pushes to any branch that change the service or its workflow file.
+Each workflow also supports manual runs from the Actions tab.
+
+## Provisioning, migrations and persistence
+
+On the first startup with an empty data directory, the PostgreSQL image runs
+`infrastructure/postgres/init.sql` to create the logins, databases and access
+grants. The Compose volume `service_databases` stores the cluster and survives
+container replacement and `docker compose down`. This volume is separate from
+the earlier single-application volume.
+
+PostgreSQL skips the initialization script for an existing data directory.
+Changing `.env` alone cannot rotate stored passwords or provision missing
+databases. For an existing cluster, back up its data and apply the necessary
+role or database changes as its administrator, then update the matching
+application settings and recreate the affected containers.
+
+On application startup, Flyway reads
+`services/<service>/src/main/resources/db/migration/` and records successful
+versions in that database's `flyway_schema_history`. Each service uses the same
+SQL files for PostgreSQL and H2. V1 creates the service's placeholder table.
+Add future schema changes as new versioned migrations and keep applied files
+intact so Flyway can validate their checksums. A failed migration prevents
+application startup. Hibernate uses `ddl-auto: validate` and leaves schema changes to Flyway.
