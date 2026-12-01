@@ -1,15 +1,26 @@
 spring:
   application:
     name: expense-service
+  jackson:
+    datatype:
+      enum:
+        fail-on-numbers-for-enums: true
   profiles:
     default: h2
   jpa:
+    properties:
+      hibernate.type.java_time_use_direct_jdbc: true
     hibernate:
       ddl-auto: validate
     open-in-view: false
   flyway:
     enabled: true
     locations: classpath:db/migration
+
+clients:
+  budget-service:
+    read-timeout: 12s
+    base-url: ${BUDGET_SERVICE_URL:http://localhost:8082}
 
 server:
   port: 8080

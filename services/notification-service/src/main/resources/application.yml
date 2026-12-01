@@ -1,6 +1,10 @@
 spring:
   application:
     name: notification-service
+  jackson:
+    datatype:
+      enum:
+        fail-on-numbers-for-enums: true
   profiles:
     default: h2
   jpa:

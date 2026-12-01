@@ -25,9 +25,10 @@ services:
     build: ./services/expense-service
     image: gh-actions-lab/expense-service:local
     ports:
-      - "8081:8080"
+      - "127.0.0.1:8081:8080"
     environment:
       SPRING_PROFILES_ACTIVE: postgres
+      BUDGET_SERVICE_URL: http://budget-service:8080
       DB_URL: jdbc:postgresql://postgres:5432/expense_db
       DB_USERNAME: ${EXPENSE_DB_USERNAME:?Set EXPENSE_DB_USERNAME in .env}
       DB_PASSWORD: ${EXPENSE_DB_PASSWORD:?Set EXPENSE_DB_PASSWORD in .env}
@@ -39,9 +40,10 @@ services:
     build: ./services/budget-service
     image: gh-actions-lab/budget-service:local
     ports:
-      - "8082:8080"
+      - "127.0.0.1:8082:8080"
     environment:
       SPRING_PROFILES_ACTIVE: postgres
+      NOTIFICATION_SERVICE_URL: http://notification-service:8080
       DB_URL: jdbc:postgresql://postgres:5432/budget_db
       DB_USERNAME: ${BUDGET_DB_USERNAME:?Set BUDGET_DB_USERNAME in .env}
       DB_PASSWORD: ${BUDGET_DB_PASSWORD:?Set BUDGET_DB_PASSWORD in .env}
@@ -53,7 +55,7 @@ services:
     build: ./services/notification-service
     image: gh-actions-lab/notification-service:local
     ports:
-      - "8083:8080"
+      - "127.0.0.1:8083:8080"
     environment:
       SPRING_PROFILES_ACTIVE: postgres
       DB_URL: jdbc:postgresql://postgres:5432/notification_db

@@ -3,18 +3,18 @@
 Three independent Java 21 / Spring Boot 4.1.3 applications each have their own
 Maven wrapper, Docker build, datasource and Flyway migration history.
 
-| Service | Host port | Database | `GET /api/hello` response |
-| --- | --- | --- | --- |
-| expense-service | 8081 | expense_db | Hello from Expense Service |
-| budget-service | 8082 | budget_db | Hello from Budget Service |
-| notification-service | 8083 | notification_db | Hello from Notification Service |
+| Service | Host port | Database |
+| --- | --- | --- |
+| expense-service | 8081 | expense_db |
+| budget-service | 8082 | budget_db |
+| notification-service | 8083 | notification_db |
 
 ## Run the PostgreSQL stack
 
 Docker Compose starts one PostgreSQL instance and waits for its TCP health check
 before starting the three applications. Each application uses the `postgres`
 Spring profile and connects to its database at `postgres:5432` on the Compose
-network. Each database has a dedicated login and owner. The other application
+network. The published ports are bound to loopback. Each database has a dedicated login and owner. The other application
 logins do not have permission to connect.
 
 From the repository root, copy the local settings if you don't already have an
@@ -25,18 +25,71 @@ ignores `.env`.
 
 ```sh
 cp -n .env.example .env
-# Edit .env before starting the stack.
+```
+
+Edit `.env` with the credentials described above, then start the stack.
+
+```sh
 docker compose up --build -d
 docker compose ps
 ```
 
-Once the applications have started, check the endpoints.
+### Register spending and read a notification
+
+Run these commands in the same shell with `curl` and `jq` installed. A fresh
+user UUID gives each run its own budget. Amounts are in PLN, with up to 17 integer
+digits and two decimal places. Send dates as `YYYY-MM-DD` and budget months as
+`YYYY-MM`, with years from 0001 through 9999.
 
 ```sh
-curl http://localhost:8081/api/hello
-curl http://localhost:8082/api/hello
-curl http://localhost:8083/api/hello
+user_id=$(uuidgen)
+budget_id=$(curl -fsS http://localhost:8082/api/budgets --json "{
+  \"userId\": \"$user_id\", \"category\": \"GROCERIES\", \"currency\": \"PLN\",
+  \"monthlyLimit\": 100.00, \"budgetMonth\": \"2026-12\"}" | jq -er .id)
+
+expense() {
+  curl -fsS http://localhost:8081/api/expenses --json "{
+    \"userId\": \"$user_id\", \"category\": \"GROCERIES\", \"currency\": \"PLN\",
+    \"amount\": $1, \"description\": \"Market\", \"expenseDate\": \"2026-12-01\"}"
+}
+expense_id=$(expense 80.00 | jq -er .id)
+expense 20.00
+expense 5.00
+expense 2.50
+
+curl -fsS "http://localhost:8081/api/expenses/$expense_id"
+curl -fsS "http://localhost:8081/api/expenses?userId=$user_id"
+curl -fsS "http://localhost:8082/api/budgets/$budget_id"
+curl -fsS "http://localhost:8082/api/budgets?userId=$user_id&month=2026-12"
+notification_id=$(curl -fsS "http://localhost:8083/api/notifications?userId=$user_id&unread=true" | jq -er '.[0].id')
+curl -fsS -X PATCH "http://localhost:8083/api/notifications/$notification_id/read"
+curl -fsS "http://localhost:8083/api/notifications?userId=$user_id&unread=true"
+curl -fsS "http://localhost:8083/api/notifications?userId=$user_id"
+curl -fsS -X PATCH "http://localhost:8082/api/budgets/$budget_id/limit" --json '{"monthlyLimit":120.00}'
 ```
+
+The first two expenses reach the limit exactly. The third generates one notification.
+After the fourth, spending is 107.50 PLN and the remaining amount is -7.50 PLN.
+Marking the notification as read makes the unread list empty. Raising the limit
+to 120.00 PLN brings the budget back within its limit.
+
+Expense commits each registration before posting it to Budget. Budget matches
+the user, category, currency and expense month. With no match it returns success.
+When spending crosses the monthly limit, Budget commits the total before posting
+to Notification. A limit change recalculates the budget status without sending
+a spending notification.
+
+Each synchronous HTTP call has a two-second connect timeout. Expense waits up to
+12 seconds for Budget, and Budget waits up to five seconds for Notification.
+The clients report downstream failures as HTTP 502. These local transactions
+cannot provide atomic consistency across services. For example, an expense may
+already exist after a 502, or the budget may already reflect it while the
+notification is missing. If a new expense would overflow the budget’s
+`NUMERIC(19,2)` total, Budget returns 409 and keeps its previous total. Expense
+reports this downstream failure as 502 after saving the expense. Failed calls
+are logged with the expense or user ID. Check the expense history, budget and notifications
+before reconciling a failure. Replaying a POST can duplicate the business
+operation. The clients do not retry failed operations.
 
 **Explore a database with Docker**
 
@@ -98,7 +151,8 @@ run any of these commands in a separate terminal.
 (cd services/notification-service && ./mvnw spring-boot:run -Dspring-boot.run.profiles=h2 -Dspring-boot.run.arguments=--server.port=8083)
 ```
 
-Use the same endpoint checks as above. To verify, package and run a single
+Run all three commands to exercise the spending scenario above. `BUDGET_SERVICE_URL`
+and `NOTIFICATION_SERVICE_URL` override the local defaults on ports 8082 and 8083. To verify, package and run a single
 service with the default profile on port 8080, run the following commands.
 
 ```sh
@@ -118,16 +172,16 @@ and that service's Maven wrapper.
 
 | Command | Tests |
 | --- | --- |
-| `./mvnw test` | Controller unit test, with no Spring context or database |
-| `./mvnw verify` | Unit test and H2 integration tests |
-| `./mvnw verify -Ppostgres-it` | Unit test and integration tests on both H2 and PostgreSQL |
+| `./mvnw test` | Business and HTTP client unit tests, with local stub servers for outgoing HTTP |
+| `./mvnw verify` | Unit tests and H2 integration tests |
+| `./mvnw verify -Ppostgres-it` | Unit tests and integration tests on both H2 and PostgreSQL |
 
 The PostgreSQL profile requires a running Docker-compatible daemon. Testcontainers
 starts a temporary PostgreSQL database for the service. The tests run independently
-of Compose and local database credentials. On both engines the integration tests
-call `GET /api/hello` on a random port and check the Flyway history and service table.
+of Compose and local database credentials. On both engines the integration tests exercise the business endpoints on a random
+port, mock outgoing service clients and verify upgrades from populated V1 tables.
 
-Surefire runs the controller unit tests with JUnit Jupiter 5. Failsafe uses Spring
+Surefire runs the unit tests with JUnit Jupiter 5. Failsafe uses Spring
 Boot 4.1.3's managed JUnit Jupiter 6 for the Spring Framework 7 test extension.
 
 Each service has a GitHub Actions workflow that runs the PostgreSQL-inclusive
@@ -152,6 +206,10 @@ On application startup, Flyway reads
 `services/<service>/src/main/resources/db/migration/` and records successful
 versions in that database's `flyway_schema_history`. Each service uses the same
 SQL files for PostgreSQL and H2. V1 creates the service's placeholder table.
+V2 preserves that table and its data as `expense_v1_archive`, `budget_v1_archive`
+or `notification_v1_archive` and creates the business table under the original
+name. Archived rows have no user identifier and require manual reconciliation
+before they can be associated with an account.
 Add future schema changes as new versioned migrations and keep applied files
 intact so Flyway can validate their checksums. A failed migration prevents
 application startup. Hibernate uses `ddl-auto: validate` and leaves schema changes to Flyway.

@@ -12,5 +12,5 @@ import org.springframework.test.context.TestPropertySource;
         "spring.datasource.username=test",
         "spring.datasource.password=test"
 })
-class PostgresHelloApplicationIT extends HelloApplicationIT {
+class PostgresExpenseIT extends ExpenseIT {
 }
