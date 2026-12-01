@@ -38,6 +38,17 @@ curl http://localhost:8082/api/hello
 curl http://localhost:8083/api/hello
 ```
 
+**Explore a database with Docker**
+
+From the repository root, open the expense database in the running container.
+
+```sh
+docker compose exec postgres psql -U postgres -d expense_db
+```
+
+In `psql`, type `\dt` to list tables, `SELECT * FROM expense LIMIT 10;` to see rows, and `\q` to exit.
+For another service, replace `expense_db` with `budget_db` or `notification_db`.
+
 To connect from the host, use a PostgreSQL client on `127.0.0.1:5432`. For
 example, with the example Expense username, enter the password you configured
 for `EXPENSE_DB_PASSWORD` when prompted.
