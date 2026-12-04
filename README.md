@@ -36,42 +36,21 @@ docker compose ps
 
 ### Register spending and read a notification
 
-Run these commands in the same shell with `curl` and `jq` installed. A fresh
-user UUID gives each run its own budget. Amounts are in PLN, with up to 17 integer
-digits and two decimal places. Send dates as `YYYY-MM-DD` and budget months as
-`YYYY-MM`, with years from 0001 through 9999.
+With all three services running, open the HTTP Client script in IntelliJ IDEA
+and click **Run All Requests**. To demonstrate the flow step by step, click
+the run icon beside each request in order, starting with **Create a December
+groceries budget for a fresh user**. Each full run generates a fresh user UUID
+and saves the returned IDs for later requests. [Open the spending scenario](requests/spending-scenario.http)
 
-```sh
-user_id=$(uuidgen)
-budget_id=$(curl -fsS http://localhost:8082/api/budgets --json "{
-  \"userId\": \"$user_id\", \"category\": \"GROCERIES\", \"currency\": \"PLN\",
-  \"monthlyLimit\": 100.00, \"budgetMonth\": \"2026-12\"}" | jq -er .id)
+The script creates a 100 PLN budget and registers four expenses. The first two
+reach the limit exactly, the third crosses it, and the fourth brings spending
+to 107.50 PLN. The response checks verify that exactly one notification exists
+in the unread list and that marking it as read empties that list. Raising the
+limit to 120 PLN leaves 12.50 PLN available.
 
-expense() {
-  curl -fsS http://localhost:8081/api/expenses --json "{
-    \"userId\": \"$user_id\", \"category\": \"GROCERIES\", \"currency\": \"PLN\",
-    \"amount\": $1, \"description\": \"Market\", \"expenseDate\": \"2026-12-01\"}"
-}
-expense_id=$(expense 80.00 | jq -er .id)
-expense 20.00
-expense 5.00
-expense 2.50
-
-curl -fsS "http://localhost:8081/api/expenses/$expense_id"
-curl -fsS "http://localhost:8081/api/expenses?userId=$user_id"
-curl -fsS "http://localhost:8082/api/budgets/$budget_id"
-curl -fsS "http://localhost:8082/api/budgets?userId=$user_id&month=2026-12"
-notification_id=$(curl -fsS "http://localhost:8083/api/notifications?userId=$user_id&unread=true" | jq -er '.[0].id')
-curl -fsS -X PATCH "http://localhost:8083/api/notifications/$notification_id/read"
-curl -fsS "http://localhost:8083/api/notifications?userId=$user_id&unread=true"
-curl -fsS "http://localhost:8083/api/notifications?userId=$user_id"
-curl -fsS -X PATCH "http://localhost:8082/api/budgets/$budget_id/limit" --json '{"monthlyLimit":120.00}'
-```
-
-The first two expenses reach the limit exactly. The third generates one notification.
-After the fourth, spending is 107.50 PLN and the remaining amount is -7.50 PLN.
-Marking the notification as read makes the unread list empty. Raising the limit
-to 120.00 PLN brings the budget back within its limit.
+Amounts are in PLN, with up to 17 integer digits and two decimal places. Send
+dates as `YYYY-MM-DD` and budget months as `YYYY-MM`, with years from 0001
+through 9999.
 
 Expense commits each registration before posting it to Budget. Budget matches
 the user, category, currency and expense month. With no match it returns success.
