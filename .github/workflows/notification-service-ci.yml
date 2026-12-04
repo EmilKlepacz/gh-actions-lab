@@ -1,0 +1,25 @@
+name: Notification service CI
+
+on:
+  push:
+    branches: ['**']
+    paths:
+      - 'services/notification-service/**'
+      - '.github/workflows/notification-service-ci.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Run unit and integration tests
+        working-directory: services/notification-service
+        run: ./mvnw verify -Ppostgres-it

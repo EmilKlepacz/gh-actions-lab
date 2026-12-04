@@ -1,0 +1,180 @@
+@expenseUrl = http://localhost:8081
+@budgetUrl = http://localhost:8082
+@notificationUrl = http://localhost:8083
+
+### Create a December groceries budget for a fresh user
+POST {{budgetUrl}}/api/budgets
+Accept: application/json
+Content-Type: application/json
+
+{
+  "userId": "{{$uuid}}",
+  "category": "GROCERIES",
+  "currency": "PLN",
+  "monthlyLimit": 100,
+  "budgetMonth": "2026-12"
+}
+
+> {%
+  client.test("Budget created", function () {
+    client.assert(response.status === 201, "Expected HTTP 201");
+  });
+  if (response.status === 201) {
+    client.global.set("demoUserId", response.body.userId);
+    client.global.set("demoBudgetId", response.body.id);
+  }
+%}
+
+### Register the first expense
+POST {{expenseUrl}}/api/expenses
+Accept: application/json
+Content-Type: application/json
+
+{
+  "userId": "{{demoUserId}}",
+  "category": "GROCERIES",
+  "currency": "PLN",
+  "amount": 80,
+  "description": "Market",
+  "expenseDate": "2026-12-01"
+}
+
+> {%
+  client.test("Expense registered", function () {
+    client.assert(response.status === 201, "Expected HTTP 201");
+  });
+  if (response.status === 201) {
+    client.global.set("demoExpenseId", response.body.id);
+  }
+%}
+
+### Reach the limit exactly
+POST {{expenseUrl}}/api/expenses
+Accept: application/json
+Content-Type: application/json
+
+{
+  "userId": "{{demoUserId}}",
+  "category": "GROCERIES",
+  "currency": "PLN",
+  "amount": 20,
+  "description": "Market",
+  "expenseDate": "2026-12-01"
+}
+
+> {%
+  client.test("Expense registered", function () {
+    client.assert(response.status === 201, "Expected HTTP 201");
+  });
+%}
+
+### Cross the limit
+POST {{expenseUrl}}/api/expenses
+Accept: application/json
+Content-Type: application/json
+
+{
+  "userId": "{{demoUserId}}",
+  "category": "GROCERIES",
+  "currency": "PLN",
+  "amount": 5,
+  "description": "Market",
+  "expenseDate": "2026-12-01"
+}
+
+> {%
+  client.test("Expense registered", function () {
+    client.assert(response.status === 201, "Expected HTTP 201");
+  });
+%}
+
+### Add another expense after the crossing
+POST {{expenseUrl}}/api/expenses
+Accept: application/json
+Content-Type: application/json
+
+{
+  "userId": "{{demoUserId}}",
+  "category": "GROCERIES",
+  "currency": "PLN",
+  "amount": 2.5,
+  "description": "Market",
+  "expenseDate": "2026-12-01"
+}
+
+> {%
+  client.test("Expense registered", function () {
+    client.assert(response.status === 201, "Expected HTTP 201");
+  });
+%}
+
+### Retrieve the first expense
+GET {{expenseUrl}}/api/expenses/{{demoExpenseId}}
+Accept: application/json
+
+### List expenses for this user
+GET {{expenseUrl}}/api/expenses?userId={{demoUserId}}
+Accept: application/json
+
+### Check the December budget
+GET {{budgetUrl}}/api/budgets/{{demoBudgetId}}
+Accept: application/json
+
+> {%
+  client.test("Spending is 7.50 PLN over the limit", function () {
+    client.assert(response.status === 200 && response.body.status === "EXCEEDED", "Expected EXCEEDED");
+    client.assert(response.body.spentAmount === 107.5 && response.body.remainingAmount === -7.5, "Unexpected budget total");
+  });
+%}
+
+### List December budgets
+GET {{budgetUrl}}/api/budgets?userId={{demoUserId}}&month=2026-12
+Accept: application/json
+
+### Find the unread notification
+GET {{notificationUrl}}/api/notifications?userId={{demoUserId}}&unread=true
+Accept: application/json
+
+> {%
+  client.test("Exactly one budget notification", function () {
+    client.assert(response.status === 200 && response.body.length === 1, "Expected one unread notification");
+    client.assert(response.body[0].type === "BUDGET_EXCEEDED", "Unexpected notification type");
+  });
+  if (response.status === 200) {
+    client.global.set("demoNotificationId", response.body[0].id);
+  }
+%}
+
+### Mark the notification as read
+PATCH {{notificationUrl}}/api/notifications/{{demoNotificationId}}/read
+Accept: application/json
+
+### Check the unread list again
+GET {{notificationUrl}}/api/notifications?userId={{demoUserId}}&unread=true
+Accept: application/json
+
+> {%
+  client.test("Unread list is empty", function () {
+    client.assert(response.status === 200 && response.body.length === 0, "Expected no unread notifications");
+  });
+%}
+
+### List all notifications
+GET {{notificationUrl}}/api/notifications?userId={{demoUserId}}
+Accept: application/json
+
+### Raise the limit to 120 PLN
+PATCH {{budgetUrl}}/api/budgets/{{demoBudgetId}}/limit
+Accept: application/json
+Content-Type: application/json
+
+{
+  "monthlyLimit": 120
+}
+
+> {%
+  client.test("Budget is back within its limit", function () {
+    client.assert(response.status === 200 && response.body.status === "WITHIN_LIMIT", "Expected WITHIN_LIMIT");
+    client.assert(response.body.remainingAmount === 12.5, "Expected 12.50 PLN remaining");
+  });
+%}
