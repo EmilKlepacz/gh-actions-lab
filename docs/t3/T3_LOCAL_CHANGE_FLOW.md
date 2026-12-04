@@ -1,7 +1,7 @@
 # T3 local change and review flow
 
 Use this reusable prompt to launch one new Codex implementation thread in the
-existing checkout, with independent Claude review. Leave the changes local
+existing checkout, with independent Claude Opus 5.5 review. Leave the changes local
 and uncommitted so they remain visible in the project currently open in IntelliJ.
 
 ## Start a session
@@ -10,7 +10,7 @@ Open a Codex thread attached to the same project folder that IntelliJ has
 open, then send:
 
 ```text
-Read T3_LOCAL_CHANGE_FLOW.md and run its workflow for this change:
+Read docs/t3/T3_LOCAL_CHANGE_FLOW.md and run its workflow for this change:
 
 Change: <describe one small change>
 Acceptance criteria: <describe the expected behavior>
@@ -55,7 +55,7 @@ launch a second implementation thread for this task.
   not launch another implementation thread, create a worktree, or switch branches.
 - Do not stage files, commit, amend, stash, reset, push, or create a PR.
   Preserve the user's existing staged and unstaged changes.
-- Use a separate delegated Claude reviewer in the same checkout. The reviewer
+- Use a separate delegated Claude Opus 5.5 reviewer in the same checkout. The reviewer
   reviews the task's changes as if reviewing a pull request, even though no
   PR is created. It independently inspects the diff and surrounding code and
   reports actionable findings; only the implementation thread edits.
@@ -85,9 +85,9 @@ launch a second implementation thread for this task.
    the repository so the review has a stable reference.
 
 4. Call `orchestrator_capabilities` once before the first `delegate_task`.
-   Launch an independent Claude review using T3 `delegate_task` with:
+   Launch an independent Claude Opus 5.5 review using T3 `delegate_task` with:
    - `target.providerInstanceId`: `claudeAgent`
-   - `target.model`: `claude-sonnet-5-5`
+   - `target.model`: `claude-opus-5-5`
    - `isolation`: `shared`
    - `role`: `review`
 

@@ -1,14 +1,14 @@
 # T3 change and review flow
 
 Use this reusable prompt to implement one small change with Codex and an
-independent Claude review before opening a draft PR.
+independent Claude Opus 5.5 review before opening a draft PR.
 
 ## Start a session
 
 In a Codex thread for this project, send:
 
 ```text
-Read T3_CHANGE_FLOW.md and run its workflow for this change:
+Read docs/t3/T3_CHANGE_FLOW.md and run its workflow for this change:
 
 Change: <describe one small change>
 Acceptance criteria: <describe the expected behavior>
@@ -52,9 +52,9 @@ Return the new thread's link so the user can follow its progress.
    For example, use `Update supported runtime and preserve shared IDE settings`.
 
 2. Call `orchestrator_capabilities` once before the first `delegate_task`.
-   Launch an independent Claude review using T3 `delegate_task` with:
+   Launch an independent Claude Opus 5.5 review using T3 `delegate_task` with:
    - `target.providerInstanceId`: `claudeAgent`
-   - `target.model`: `claude-sonnet-5-5`
+   - `target.model`: `claude-opus-5-5`
    - `isolation`: `shared`
    - `role`: `review`
 
