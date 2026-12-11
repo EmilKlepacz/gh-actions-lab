@@ -9,7 +9,7 @@ Maven wrapper, Docker build, datasource and Flyway migration history.
 | budget-service | 8082 | budget_db |
 | notification-service | 8083 | notification_db |
 
-## Run the PostgreSQL stack
+See the [architecture history and diagrams](docs/architecture.md) to see architecture.
 
 Docker Compose starts one PostgreSQL instance and waits for its TCP health check
 before starting the three applications. Each application uses the `postgres`
