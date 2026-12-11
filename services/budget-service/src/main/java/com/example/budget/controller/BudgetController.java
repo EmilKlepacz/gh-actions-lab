@@ -6,6 +6,7 @@ import java.util.UUID;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Pattern;
+import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -24,14 +25,10 @@ import com.example.budget.dto.UpdateLimit;
 import com.example.budget.service.BudgetService;
 
 @RestController
+@RequiredArgsConstructor
 public class BudgetController {
     private final BudgetService budgets;
     private final NotificationClient notifications;
-
-    public BudgetController(BudgetService budgets, NotificationClient notifications) {
-        this.budgets = budgets;
-        this.notifications = notifications;
-    }
 
     @PostMapping("/api/budgets")
     @ResponseStatus(HttpStatus.CREATED)

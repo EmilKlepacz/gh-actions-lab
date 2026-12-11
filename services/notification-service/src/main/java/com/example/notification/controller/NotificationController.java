@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.UUID;
 
 import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -19,12 +20,9 @@ import com.example.notification.dto.NotificationResponse;
 import com.example.notification.service.NotificationService;
 
 @RestController
+@RequiredArgsConstructor
 public class NotificationController {
     private final NotificationService notifications;
-
-    public NotificationController(NotificationService notifications) {
-        this.notifications = notifications;
-    }
 
     @PostMapping("/internal/notifications")
     @ResponseStatus(HttpStatus.CREATED)

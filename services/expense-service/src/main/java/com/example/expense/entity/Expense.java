@@ -13,9 +13,15 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 
+import lombok.AccessLevel;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+
 import com.example.expense.dto.CreateExpense;
 
 @Entity
+@Getter
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class Expense {
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
@@ -36,9 +42,6 @@ public class Expense {
 
     private Instant createdAt;
 
-    protected Expense() {
-    }
-
     public Expense(CreateExpense request) {
         this.userId = request.userId();
         this.amount = request.amount();
@@ -47,37 +50,5 @@ public class Expense {
         this.description = request.description();
         this.expenseDate = request.expenseDate();
         this.createdAt = Instant.now().truncatedTo(ChronoUnit.MICROS);
-    }
-
-    public UUID getId() {
-        return id;
-    }
-
-    public UUID getUserId() {
-        return userId;
-    }
-
-    public BigDecimal getAmount() {
-        return amount;
-    }
-
-    public String getCurrency() {
-        return currency;
-    }
-
-    public ExpenseCategory getCategory() {
-        return category;
-    }
-
-    public String getDescription() {
-        return description;
-    }
-
-    public LocalDate getExpenseDate() {
-        return expenseDate;
-    }
-
-    public Instant getCreatedAt() {
-        return createdAt;
     }
 }
