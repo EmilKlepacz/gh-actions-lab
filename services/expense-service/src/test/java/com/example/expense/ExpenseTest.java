@@ -7,7 +7,6 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 
-import com.example.expense.client.BudgetClient;
 import com.example.expense.controller.ExpenseController;
 import com.example.expense.dto.CreateExpense;
 import com.example.expense.dto.ExpenseResponse;
@@ -19,16 +18,14 @@ import static org.mockito.Mockito.*;
 
 class ExpenseTest {
     @Test
-    void forwardsTheRegisteredExpenseAndReturnsIt() {
+    void returnsTheRegisteredExpense() {
         var expenses = mock(ExpenseService.class);
-        var budgets = mock(BudgetClient.class);
         var request = new CreateExpense(UUID.randomUUID(), BigDecimal.TEN, "PLN", ExpenseCategory.HOUSING,
                 null, LocalDate.of(2026, 12, 1));
         var stored = new ExpenseResponse(UUID.randomUUID(), request.userId(), request.amount(), request.currency(),
                 request.category(), null, request.expenseDate(), Instant.now());
         when(expenses.register(request)).thenReturn(stored);
 
-        assertThat(new ExpenseController(expenses, budgets).register(request)).isEqualTo(stored);
-        verify(budgets).send(stored);
+        assertThat(new ExpenseController(expenses).register(request)).isEqualTo(stored);
     }
 }

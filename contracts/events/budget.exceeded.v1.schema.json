@@ -1,0 +1,89 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "uuid": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "money": {
+      "type": "string",
+      "pattern": "^(?!0([.]0{1,2})?$)(0|[1-9][0-9]{0,16})([.][0-9]{1,2})?$"
+    }
+  },
+  "type": "object",
+  "required": [
+    "eventId",
+    "eventType",
+    "schemaVersion",
+    "occurredAt",
+    "correlationId",
+    "payload"
+  ],
+  "properties": {
+    "eventId": {
+      "$ref": "#/$defs/uuid"
+    },
+    "eventType": {
+      "const": "BudgetExceeded"
+    },
+    "schemaVersion": {
+      "type": "integer",
+      "const": 1
+    },
+    "occurredAt": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "Z$"
+    },
+    "correlationId": {
+      "$ref": "#/$defs/uuid"
+    },
+    "payload": {
+      "type": "object",
+      "required": [
+        "budgetId",
+        "userId",
+        "triggeringExpenseId",
+        "category",
+        "budgetMonth",
+        "spentAmount",
+        "monthlyLimit",
+        "currency"
+      ],
+      "properties": {
+        "budgetId": {
+          "$ref": "#/$defs/uuid"
+        },
+        "userId": {
+          "$ref": "#/$defs/uuid"
+        },
+        "triggeringExpenseId": {
+          "$ref": "#/$defs/uuid"
+        },
+        "category": {
+          "enum": [
+            "GROCERIES",
+            "TRANSPORT",
+            "ENTERTAINMENT",
+            "HOUSING",
+            "HEALTH",
+            "OTHER"
+          ]
+        },
+        "budgetMonth": {
+          "type": "string",
+          "pattern": "^(?!0000)[0-9]{4}-(0[1-9]|1[0-2])$"
+        },
+        "spentAmount": {
+          "$ref": "#/$defs/money"
+        },
+        "monthlyLimit": {
+          "$ref": "#/$defs/money"
+        },
+        "currency": {
+          "const": "PLN"
+        }
+      }
+    }
+  }
+}

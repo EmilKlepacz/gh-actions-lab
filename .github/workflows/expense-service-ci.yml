@@ -4,6 +4,9 @@ on:
   push:
     branches: ['**']
     paths:
+      - 'contracts/events/**'
+      - 'tests/kafka/**'
+      - 'compose*.yml'
       - 'services/expense-service/**'
       - '.github/workflows/expense-service-ci.yml'
   workflow_dispatch:
@@ -14,6 +17,7 @@ permissions:
 jobs:
   verify:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-java@v6

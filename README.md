@@ -27,48 +27,55 @@ ignores `.env`.
 cp -n .env.example .env
 ```
 
-Edit `.env` with the credentials described above, then start the stack.
+After configuring the credentials, run the startup and smoke scripts from the repository root.
+They require Docker Compose v2, Bash, curl and JDK 21. The startup script provisions
+the four Kafka topics and waits for all three HTTP services.
 
 ```sh
-docker compose up --build -d
-docker compose ps
+./scripts/run-kafka-local.sh
+./scripts/kafka-smoke-test.sh
 ```
 
-### Register spending and read a notification
+The smoke scenario creates a fresh user, reaches a 100 PLN limit exactly, then
+crosses it. Spending reaches 107.50 PLN and one unread notification appears.
+After marking it read and raising the limit to 120 PLN, another 20 PLN expense
+creates a second crossing. Each asynchronous assertion polls for up to
+`SMOKE_TIMEOUT_SECONDS` (default 30 seconds in the test).
+For manual execution, run the requests individually and observe the wait steps.
+[Spending scenario](requests/spending-scenario.http)
 
-With all three services running, open the HTTP Client script in IntelliJ IDEA
-and click **Run All Requests**. To demonstrate the flow step by step, click
-the run icon beside each request in order, starting with **Create a December
-groceries budget for a fresh user**. Each full run generates a fresh user UUID
-and saves the returned IDs for later requests. [Open the spending scenario](requests/spending-scenario.http)
+Expense returns 201 once its local expense and outgoing event commit together.
+Budget totals and notifications are eventually consistent. Two separate expense
+POSTs create two expenses. Budget matches user, category, PLN currency and expense
+month at consumption time. A budget created or edited during a backlog can therefore
+affect the result. A missing match is durably ignored. An expense that would
+overflow the total is quarantined for reconciliation.
 
-The script creates a 100 PLN budget and registers four expenses. The first two
-reach the limit exactly, the third crosses it, and the fourth brings spending
-to 107.50 PLN. The response checks verify that exactly one notification exists
-in the unread list and that marking it as read empties that list. Raising the
-limit to 120 PLN leaves 12.50 PLN available.
+Amounts support 17 integer digits and two decimal places. Dates use `YYYY-MM-DD`
+and budget months use `YYYY-MM`, with years from 0001 through 9999.
+See the [Kafka operations guide](docs/architecture.md) for deployment limits,
+recovery, retention and coordinated cutover.
 
-Amounts are in PLN, with up to 17 integer digits and two decimal places. Send
-dates as `YYYY-MM-DD` and budget months as `YYYY-MM`, with years from 0001
-through 9999.
+### Watch Kafka events live
 
-Expense commits each registration before posting it to Budget. Budget matches
-the user, category, currency and expense month. With no match it returns success.
-When spending crosses the monthly limit, Budget commits the total before posting
-to Notification. A limit change recalculates the budget status without sending
-a spending notification.
+With the stack running, open a terminal in the repository root and start the console consumer.
 
-Each synchronous HTTP call has a two-second connect timeout. Expense waits up to
-12 seconds for Budget, and Budget waits up to five seconds for Notification.
-The clients report downstream failures as HTTP 502. These local transactions
-cannot provide atomic consistency across services. For example, an expense may
-already exist after a 502, or the budget may already reflect it while the
-notification is missing. If a new expense would overflow the budget’s
-`NUMERIC(19,2)` total, Budget returns 409 and keeps its previous total. Expense
-reports this downstream failure as 502 after saving the expense. Failed calls
-are logged with the expense or user ID. Check the expense history, budget and notifications
-before reconciling a failure. Replaying a POST can duplicate the business
-operation. The clients do not retry failed operations.
+```sh
+docker compose -f compose.yml -f compose.kafka.yml exec kafka \
+  /opt/kafka/bin/kafka-console-consumer.sh \
+  --bootstrap-server kafka:19092 \
+  --include 'expense\.registered\.v1|budget\.exceeded\.v1' \
+  --property print.partition=true \
+  --property print.offset=true \
+  --property print.key=true
+```
+
+Leave it running while you submit the [spending scenario requests](requests/spending-scenario.http).
+Each expense produces an `ExpenseRegistered` record. The expense that crosses the budget
+limit also triggers a `BudgetExceeded` record with the same `correlationId`.
+
+The command streams new records. Add `--from-beginning` to include retained records
+from earlier runs. Press Ctrl+C to stop the consumer.
 
 **Explore a database with Docker**
 
@@ -96,53 +103,28 @@ history for the connected database.
 SELECT * FROM flyway_schema_history ORDER BY installed_rank;
 ```
 
-To rebuild just Expense while the other services and PostgreSQL continue running, use the following commands.
+## Run services in IntelliJ or from the shell
+
+Start PostgreSQL, Kafka and the topics, then stop any Compose JVMs occupying the
+service ports. Start one JVM per service. Use its main class in IntelliJ or run
+`./mvnw spring-boot:run` in its service directory.
 
 ```sh
-docker compose up -d --build --no-deps expense-service
-docker compose logs expense-service
+./scripts/run-kafka-local.sh --infra-only
+docker compose -f compose.yml -f compose.kafka.yml stop expense-service budget-service notification-service
 ```
 
-If the image and configuration are unchanged, Compose may keep the existing
-container. Add `--force-recreate` to the rebuild command to restart it anyway.
+Set `SPRING_PROFILES_ACTIVE=postgres`, `SPRING_KAFKA_BOOTSTRAP_SERVERS=localhost:9092`
+and the service's host `SERVER_PORT` from the table above. Set `DB_USERNAME` and
+`DB_PASSWORD` in each run configuration from its entries in `.env`. The default
+`DB_URL` is `jdbc:postgresql://localhost:5432/<service database>`. Compose containers
+use `kafka:19092` and `postgres:5432`. Run the same smoke script against either setup.
 
-Follow the logs from all four containers with `docker compose logs -f`. Press
-Ctrl-C to leave the log stream. To stop the stack and keep the database volume,
-run `docker compose down`. Adding `--volumes` permanently deletes the
-`service_databases` volume, including all three databases and their migration
-histories.
-
-## Run a service with H2
-
-Install JDK 21 and set `JAVA_HOME` if needed. Each wrapper downloads Maven
-3.9.11 on first use. The `h2` profile is the default when no active Spring
-profile is specified. Each JVM creates its own service-named, in-memory H2
-database in PostgreSQL compatibility mode. It needs no PostgreSQL instance or
-local credentials. Its data lasts for the lifetime of the JVM.
-
-Stop any Compose application that occupies the host port you want to use, for
-example with `docker compose stop expense-service`. From the repository root,
-run any of these commands in a separate terminal.
-
-```sh
-(cd services/expense-service && ./mvnw spring-boot:run -Dspring-boot.run.profiles=h2 -Dspring-boot.run.arguments=--server.port=8081)
-(cd services/budget-service && ./mvnw spring-boot:run -Dspring-boot.run.profiles=h2 -Dspring-boot.run.arguments=--server.port=8082)
-(cd services/notification-service && ./mvnw spring-boot:run -Dspring-boot.run.profiles=h2 -Dspring-boot.run.arguments=--server.port=8083)
-```
-
-Run all three commands to exercise the spending scenario above. `BUDGET_SERVICE_URL`
-and `NOTIFICATION_SERVICE_URL` override the local defaults on ports 8082 and 8083. To verify, package and run a single
-service with the default profile on port 8080, run the following commands.
-
-```sh
-cd services/expense-service
-./mvnw verify
-java -jar target/app.jar
-```
-
-For a host JVM using `postgres`, set `SPRING_PROFILES_ACTIVE=postgres` and
-export the service's `DB_USERNAME` and `DB_PASSWORD`. The default JDBC URL
-connects to its database on localhost. Set `DB_URL` to override it.
+The default H2 profile uses a separate in-memory database for each JVM. Use
+PostgreSQL for restart and replay tests so the inbox and business data survive
+alongside Kafka offsets. Stop host JVMs first when switching back to Compose.
+To stop Compose and preserve both named volumes, run
+`docker compose -f compose.yml -f compose.kafka.yml down`.
 
 ## Run the tests
 
@@ -151,21 +133,29 @@ and that service's Maven wrapper.
 
 | Command | Tests |
 | --- | --- |
-| `./mvnw test` | Business and HTTP client unit tests, with local stub servers for outgoing HTTP |
-| `./mvnw verify` | Unit tests and H2 integration tests |
-| `./mvnw verify -Ppostgres-it` | Unit tests and integration tests on both H2 and PostgreSQL |
+| `./mvnw test` | Service unit tests |
+| `./mvnw verify` | Unit and broker-independent H2 integration tests |
+| `./mvnw verify -Ppostgres-it` | Also runs PostgreSQL migrations/business tests and real Kafka/PostgreSQL recovery tests |
 
-The PostgreSQL profile requires a running Docker-compatible daemon. Testcontainers
-starts a temporary PostgreSQL database for the service. The tests run independently
-of Compose and local database credentials. On both engines the integration tests exercise the business endpoints on a random
-port, mock outgoing service clients and verify upgrades from populated V1 tables.
+Docker-backed tests create isolated containers. When Docker Desktop uses a
+per-user socket, export `DOCKER_HOST="$(docker context inspect --format '{{.Endpoints.docker.Host}}')"`
+in the test shell. The shared recovery test harness lives under `tests/kafka/java`.
+Service recovery tests and full-stack event tests use `KafkaTestUtils` from
+`spring-kafka-test` to produce test events and read records for assertions.
+JUnit Jupiter 5 runs the unit suite and Boot's Jupiter 6 runs Spring integration tests.
 
-Surefire runs the unit tests with JUnit Jupiter 5. Failsafe uses Spring
-Boot 4.1.3's managed JUnit Jupiter 6 for the Spring Framework 7 test extension.
+From the repository root, run the Kafka spending and recovery tests with JDK 21.
 
-Each service has a GitHub Actions workflow that runs the PostgreSQL-inclusive
-command on pushes to any branch that change the service or its workflow file.
-Each workflow also supports manual runs from the Actions tab.
+| Command | Infrastructure and coverage |
+| --- | --- |
+| `./scripts/kafka-embedded-test.sh` | Builds the three service JARs, starts them on ephemeral ports with H2 and Spring Kafka Test’s embedded KRaft broker, and exercises spending and event delivery. |
+| `./scripts/kafka-smoke-test.sh` | Runs the same HTTP spending assertions against an already-running stack. Override service addresses with `EXPENSE_URL`, `BUDGET_URL` and `NOTIFICATION_URL`. |
+| `services/expense-service/mvnw -f tests/kafka/pom.xml -Dtest=ComposeRecoveryIT test` | Tests consumer and broker outages, volume and offset persistence, post-ack retries, DLT repair/replay, and host JVM access to Kafka and PostgreSQL. |
+
+The Compose recovery test needs Docker Compose v2, Bash, curl and free loopback ports
+5432, 9092, 8081, 8082 and 8083. The test builds the Java DLT operator and creates a unique Compose project with temporary
+database passwords and removes that project’s containers and volumes on exit.
+[DLT operator setup](docs/architecture.md)
 
 ## Provisioning, migrations and persistence
 

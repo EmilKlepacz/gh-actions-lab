@@ -1,6 +1,7 @@
 package com.example.budget;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.UUID;
 import java.util.concurrent.CyclicBarrier;
@@ -15,31 +16,31 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.http.HttpStatus;
+import org.springframework.dao.DataAccessException;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.client.HttpClientErrorException;
-import org.springframework.web.client.HttpServerErrorException;
 import org.springframework.web.client.RestClient;
-import org.springframework.web.server.ResponseStatusException;
 
-import com.example.budget.client.NotificationClient;
 import com.example.budget.dto.BudgetResponse;
 import com.example.budget.dto.BudgetStatus;
+import com.example.budget.entity.ExpenseCategory;
+import com.example.budget.events.EventProcessor;
+import com.example.budget.events.Incoming;
+import com.example.budget.events.InvalidEvent;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.Mockito.*;
 
 @ActiveProfiles("h2")
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@SpringBootTest(properties = {"outbox.enabled=false", "spring.kafka.listener.auto-startup=false"},
+        webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class BudgetIT {
     @Autowired
     private DataSource dataSource;
 
+    @Autowired private EventProcessor processor;
     private RestClient api;
     private final UUID user = UUID.randomUUID();
 
@@ -49,21 +50,26 @@ class BudgetIT {
     }
 
     @Test
-    void preservesPopulatedV1TableWhenUpgrading() {
+    void preservesPopulatedV1AndV2TablesWhenUpgrading() {
         String schema = "upgrade_" + UUID.randomUUID().toString().replace("-", "");
         var jdbc = new JdbcTemplate(dataSource);
         var config = Flyway.configure().dataSource(dataSource).schemas(schema);
         config.target("1").load().migrate();
         jdbc.update("INSERT INTO " + schema + ".budget (id, amount_limit) VALUES (?, 0)", user);
-        config.target("latest").load().migrate();
+        config.target("2").load().migrate();
 
         assertThat(jdbc.queryForObject("SELECT amount_limit FROM " + schema + ".budget_v1_archive WHERE id = ?",
                 String.class, user)).isEqualTo("0.00");
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM " + schema + ".budget", Integer.class)).isZero();
+        jdbc.update("""
+                INSERT INTO %s.budget (id,user_id,category,currency,monthly_limit,spent_amount,budget_month,created_at)
+                VALUES (?, ?, 'OTHER', 'PLN', 100, 41.25, DATE '2026-12-01', CURRENT_TIMESTAMP)
+                """.formatted(schema), user, user);
+        config.target("latest").load().migrate();
+        assertThat(jdbc.queryForObject("SELECT spent_amount FROM " + schema + ".budget WHERE id = ?", String.class, user))
+                .isEqualTo("41.25");
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM " + schema + ".outbox_event", Integer.class)).isZero();
     }
-
-    @MockitoBean
-    private NotificationClient notifications;
 
     private RestClient.ResponseSpec create() {
         return create("2026-12");
@@ -80,10 +86,14 @@ class BudgetIT {
     }
 
     private void spend(UUID userId, String category, String amount, String date) {
-        var response = api.post().uri("/internal/budgets/expenses").contentType(MediaType.APPLICATION_JSON).body("""
-                {"id":"%s","userId":"%s","amount":%s,"currency":"PLN","category":"%s","expenseDate":"%s"}
-                """.formatted(UUID.randomUUID(), userId, amount, category, date)).retrieve().toBodilessEntity();
-        assertThat(response.getStatusCode().value()).isEqualTo(204);
+        processor.apply(new Incoming(UUID.randomUUID(), UUID.randomUUID(),
+                UUID.randomUUID(), userId, new BigDecimal(amount), "PLN",
+                ExpenseCategory.valueOf(category), LocalDate.parse(date)));
+    }
+
+    private int crossings(UUID budgetId) {
+        return new JdbcTemplate(dataSource).queryForObject(
+                "SELECT COUNT(*) FROM outbox_event WHERE record_key = ?", Integer.class, budgetId.toString());
     }
 
     private BudgetResponse get(UUID id) {
@@ -114,7 +124,7 @@ class BudgetIT {
         spend(user, "HEALTH", "99", "2026-12-01");
 
         assertThat(get(id).spentAmount()).isEqualByComparingTo("0");
-        verifyNoInteractions(notifications);
+        assertThat(crossings(id)).isZero();
     }
 
     @Test
@@ -140,12 +150,6 @@ class BudgetIT {
     @Test
     void updatesOnlyTheMatchingPeriodAndSendsOneNotificationAfterCommit() {
         UUID id = create().body(BudgetResponse.class).id();
-        doAnswer(call -> {
-            assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
-            assertThat(new JdbcTemplate(dataSource).queryForObject("SELECT spent_amount FROM budget WHERE id = ?",
-                    BigDecimal.class, id)).isEqualByComparingTo("52.50");
-            return null;
-        }).when(notifications).send(any());
 
         spend("99", "2027-01-01");
         assertThat(get(id).spentAmount()).isEqualByComparingTo("0");
@@ -153,12 +157,12 @@ class BudgetIT {
         assertThat(get(id).status()).isEqualTo(BudgetStatus.WITHIN_LIMIT);
         spend("1", "2026-12-01");
         assertThat(get(id).status()).isEqualTo(BudgetStatus.LIMIT_REACHED);
-        verifyNoInteractions(notifications);
+        assertThat(crossings(id)).isZero();
         spend("2.50", "2026-12-31");
         spend("1", "2026-12-02");
         assertThat(get(id).status()).isEqualTo(BudgetStatus.EXCEEDED);
         assertThat(get(id).remainingAmount()).isEqualByComparingTo("-3.50");
-        verify(notifications).send(argThat(n -> n.userId().equals(user) && n.type().equals("BUDGET_EXCEEDED")));
+        assertThat(crossings(id)).isOne();
     }
 
     @Test
@@ -180,7 +184,7 @@ class BudgetIT {
             }
         }
         assertThat(get(id).spentAmount()).isEqualByComparingTo("80");
-        verify(notifications).send(any());
+        assertThat(crossings(id)).isOne();
     }
 
     @Test
@@ -199,27 +203,43 @@ class BudgetIT {
         assertThatThrownBy(() -> api.patch().uri("/api/budgets/{id}/limit", id).contentType(MediaType.APPLICATION_JSON)
                 .body("{\"monthlyLimit\":123456789e2147483647}").retrieve().toBodilessEntity())
                 .isInstanceOf(HttpClientErrorException.BadRequest.class);
-        assertThatThrownBy(() -> spend("123456789e2147483647", "2026-12-01"))
-                .isInstanceOf(HttpClientErrorException.BadRequest.class);
         assertThat(get(id).spentAmount()).isEqualByComparingTo("0");
-        verifyNoInteractions(notifications);
+        assertThat(crossings(id)).isZero();
     }
 
     @Test
     void rejectsAnUnrepresentableTotalAndKeepsThePreviousBalance() {
         UUID id = create().body(BudgetResponse.class).id();
         spend("99999999999999999.99", "2026-12-01");
-        assertThatThrownBy(() -> spend("0.01", "2026-12-01")).isInstanceOf(HttpClientErrorException.Conflict.class);
+        assertThatThrownBy(() -> spend("0.01", "2026-12-01")).isInstanceOf(InvalidEvent.class);
         assertThat(get(id).spentAmount()).isEqualByComparingTo("99999999999999999.99");
-        verify(notifications).send(any());
+        assertThat(crossings(id)).isOne();
     }
 
     @Test
-    void failureToNotifyLeavesCommittedSpendingVisible() {
+    void crossingFailureRollsBackAndCanBeRetried() {
         UUID id = create().body(BudgetResponse.class).id();
-        doThrow(new ResponseStatusException(HttpStatus.BAD_GATEWAY)).when(notifications).send(any());
-        assertThatThrownBy(() -> spend("51", "2026-12-01")).isInstanceOf(HttpServerErrorException.BadGateway.class);
+        var event = new Incoming(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(),
+                user, new BigDecimal("51"), "PLN", ExpenseCategory.GROCERIES,
+                LocalDate.parse("2026-12-01"));
+        var jdbc = new JdbcTemplate(dataSource);
+        jdbc.execute("ALTER TABLE outbox_event ADD CONSTRAINT reject_crossing CHECK (record_key <> '" + id + "')");
+        try {
+            assertThatThrownBy(() -> processor.apply(event)).isInstanceOf(DataAccessException.class);
+            assertThat(get(id).spentAmount()).isEqualByComparingTo("0");
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM event_inbox WHERE event_id = ?", Integer.class, event.eventId())).isZero();
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM source_expense WHERE expense_id = ?", Integer.class, event.expenseId())).isZero();
+        } finally {
+            jdbc.execute("ALTER TABLE outbox_event DROP CONSTRAINT reject_crossing");
+        }
+        processor.apply(event);
+        processor.apply(event);
         assertThat(get(id).spentAmount()).isEqualByComparingTo("51");
-        verify(notifications).send(any());
+        assertThat(crossings(id)).isOne();
+    }
+    @Test
+    void internalPostIsRetired() {
+        assertThatThrownBy(() -> api.post().uri("/internal/budgets/expenses").body("{}").retrieve().toBodilessEntity())
+                .isInstanceOf(HttpClientErrorException.NotFound.class);
     }
 }

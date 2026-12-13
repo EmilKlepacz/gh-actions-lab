@@ -9,9 +9,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
-import com.example.notification.dto.CreateNotification;
 import com.example.notification.dto.NotificationResponse;
-import com.example.notification.entity.Notification;
 import com.example.notification.mapper.NotificationMapper;
 import com.example.notification.repository.NotificationRepository;
 
@@ -20,11 +18,6 @@ import com.example.notification.repository.NotificationRepository;
 public class NotificationService {
     private final NotificationRepository repository;
     private final NotificationMapper mapper;
-
-    @Transactional
-    public NotificationResponse create(CreateNotification request) {
-        return mapper.toResponse(repository.save(new Notification(request)));
-    }
 
     public List<NotificationResponse> list(UUID userId, boolean unread) {
         var notifications = unread ? repository.findByUserIdAndReadFalseOrderByCreatedAtDescIdDesc(userId)

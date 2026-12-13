@@ -9,26 +9,21 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.HttpServerErrorException;
 import org.springframework.web.client.RestClient;
-import org.springframework.web.server.ResponseStatusException;
 
-import com.example.expense.client.BudgetClient;
 import com.example.expense.dto.ExpenseResponse;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.Mockito.*;
 
 @ActiveProfiles("h2")
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@SpringBootTest(properties = {"outbox.enabled=false", "spring.kafka.listener.auto-startup=false"},
+        webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class ExpenseIT {
     @Autowired
     private DataSource dataSource;
@@ -42,21 +37,26 @@ class ExpenseIT {
     }
 
     @Test
-    void preservesPopulatedV1TableWhenUpgrading() {
+    void preservesPopulatedV1AndV2TablesWhenUpgrading() {
         String schema = "upgrade_" + UUID.randomUUID().toString().replace("-", "");
         var jdbc = new JdbcTemplate(dataSource);
         var config = Flyway.configure().dataSource(dataSource).schemas(schema);
         config.target("1").load().migrate();
         jdbc.update("INSERT INTO " + schema + ".expense (id, amount, currency) VALUES (?, 42.50, 'EUR')", user);
-        config.target("latest").load().migrate();
+        config.target("2").load().migrate();
 
         assertThat(jdbc.queryForObject("SELECT currency FROM " + schema + ".expense_v1_archive WHERE id = ?",
                 String.class, user)).isEqualTo("EUR");
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM " + schema + ".expense", Integer.class)).isZero();
+        jdbc.update("""
+                INSERT INTO %s.expense (id,user_id,amount,currency,category,expense_date,created_at)
+                VALUES (?, ?, 41.25, 'PLN', 'OTHER', DATE '2026-12-01', CURRENT_TIMESTAMP)
+                """.formatted(schema), user, user);
+        config.target("latest").load().migrate();
+        assertThat(jdbc.queryForObject("SELECT amount FROM " + schema + ".expense WHERE id = ?", String.class, user))
+                .isEqualTo("41.25");
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM " + schema + ".outbox_event", Integer.class)).isZero();
     }
-
-    @MockitoBean
-    private BudgetClient budgets;
 
     private RestClient.ResponseSpec register(String amount, String currency) {
         return api.post().uri("/api/expenses").contentType(MediaType.APPLICATION_JSON).body("""
@@ -65,22 +65,16 @@ class ExpenseIT {
     }
 
     @Test
-    void registersAndForwardsTheCommittedExpense() {
-        doAnswer(call -> {
-            assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
-            ExpenseResponse forwarded = call.getArgument(0);
-            assertThat(new JdbcTemplate(dataSource).queryForObject("SELECT COUNT(*) FROM expense WHERE id = ?",
-                    Integer.class, forwarded.id())).isOne();
-            return null;
-        }).when(budgets).send(any());
-
+    void registersExpenseWithPendingEvent() {
         var created = register("23.45", "PLN").toEntity(ExpenseResponse.class);
         assertThat(created.getStatusCode().value()).isEqualTo(201);
         var expense = created.getBody();
         assertThat(expense.userId()).isEqualTo(user);
         assertThat(expense.amount()).isEqualByComparingTo("23.45");
         assertThat(expense.createdAt()).isNotNull();
-        verify(budgets).send(expense);
+        assertThat(new JdbcTemplate(dataSource).queryForObject(
+                "SELECT COUNT(*) FROM outbox_event WHERE published_at IS NULL AND payload LIKE ?",
+                Integer.class, "%" + expense.id() + "%")).isOne();
         assertThat(api.get().uri("/api/expenses/{id}", expense.id()).retrieve().body(ExpenseResponse.class))
                 .isEqualTo(expense);
         assertThat(api.get().uri("/api/expenses?userId={u}", user).retrieve().body(ExpenseResponse[].class))
@@ -110,7 +104,6 @@ class ExpenseIT {
         }
         assertThatThrownBy(() -> register("2", "EUR").toBodilessEntity())
                 .isInstanceOf(HttpClientErrorException.BadRequest.class);
-        verifyNoInteractions(budgets);
     }
 
     @Test
@@ -130,17 +123,21 @@ class ExpenseIT {
                     .body(body).retrieve().toBodilessEntity()).as(fields).isInstanceOf(HttpClientErrorException.BadRequest.class);
         }
         assertThat(api.get().uri("/api/expenses?userId={u}", user).retrieve().body(ExpenseResponse[].class)).isEmpty();
-        verifyNoInteractions(budgets);
     }
 
     @Test
-    void reportsDownstreamFailureAfterSavingTheExpense() {
-        doThrow(new ResponseStatusException(HttpStatus.BAD_GATEWAY)).when(budgets).send(any());
-        assertThatThrownBy(() -> register("1.00", "PLN").toBodilessEntity())
-                .isInstanceOf(HttpServerErrorException.BadGateway.class);
-        assertThat(api.get().uri("/api/expenses?userId={u}", user).retrieve().body(ExpenseResponse[].class))
-                .hasSize(1);
-        verify(budgets).send(any());
+    void outboxFailureRollsBackRegistration() {
+        var jdbc = new JdbcTemplate(dataSource);
+        jdbc.execute("ALTER TABLE outbox_event ADD CONSTRAINT reject_user CHECK (record_key NOT LIKE '" + user + "%')");
+        try {
+            assertThatThrownBy(() -> register("2", "PLN").toBodilessEntity())
+                    .isInstanceOf(HttpServerErrorException.class);
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM expense WHERE user_id = ?", Integer.class, user)).isZero();
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM outbox_event WHERE record_key LIKE ?",
+                    Integer.class, user + "%")).isZero();
+        } finally {
+            jdbc.execute("ALTER TABLE outbox_event DROP CONSTRAINT reject_user");
+        }
     }
 
     @Test

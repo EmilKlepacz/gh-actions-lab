@@ -1,0 +1,17 @@
+{
+  "eventId": "df661890-c8e8-443b-85c8-93936f8929a5",
+  "eventType": "BudgetExceeded",
+  "schemaVersion": 1,
+  "occurredAt": "2026-12-01T10:00:00Z",
+  "correlationId": "7d3473c6-e461-4160-a119-814adf7df5fd",
+  "payload": {
+    "budgetId": "e34b7404-3a70-492a-9c89-9a84f1b177fd",
+    "userId": "e88ccca4-f970-4a7b-8028-b2aa63eb6116",
+    "triggeringExpenseId": "51c97533-7a38-439e-aa9f-4b5fcb1cffba",
+    "category": "GROCERIES",
+    "budgetMonth": "2026-12",
+    "spentAmount": "105.00",
+    "monthlyLimit": "100.00",
+    "currency": "PLN"
+  }
+}

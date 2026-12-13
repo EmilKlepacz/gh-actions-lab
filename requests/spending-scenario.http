@@ -1,3 +1,4 @@
+# Run requests individually. scripts/kafka-smoke-test.sh polls automatically.
 @expenseUrl = http://localhost:8081
 @budgetUrl = http://localhost:8082
 @notificationUrl = http://localhost:8083
@@ -116,7 +117,7 @@ Accept: application/json
 GET {{expenseUrl}}/api/expenses?userId={{demoUserId}}
 Accept: application/json
 
-### Check the December budget
+### Wait for Budget to consume all four expenses, then check the December budget (retry this GET until spentAmount is 107.50)
 GET {{budgetUrl}}/api/budgets/{{demoBudgetId}}
 Accept: application/json
 
@@ -131,7 +132,7 @@ Accept: application/json
 GET {{budgetUrl}}/api/budgets?userId={{demoUserId}}&month=2026-12
 Accept: application/json
 
-### Find the unread notification
+### Wait for Notification to consume the crossing, then list unread notifications (retry this GET until one appears)
 GET {{notificationUrl}}/api/notifications?userId={{demoUserId}}&unread=true
 Accept: application/json
 

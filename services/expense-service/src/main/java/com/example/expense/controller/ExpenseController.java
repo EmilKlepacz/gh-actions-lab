@@ -14,7 +14,6 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
-import com.example.expense.client.BudgetClient;
 import com.example.expense.dto.CreateExpense;
 import com.example.expense.dto.ExpenseResponse;
 import com.example.expense.service.ExpenseService;
@@ -23,14 +22,11 @@ import com.example.expense.service.ExpenseService;
 @RequiredArgsConstructor
 public class ExpenseController {
     private final ExpenseService expenses;
-    private final BudgetClient budgets;
 
     @PostMapping("/api/expenses")
     @ResponseStatus(HttpStatus.CREATED)
     public ExpenseResponse register(@Valid @RequestBody CreateExpense request) {
-        var expense = expenses.register(request);
-        budgets.send(expense);
-        return expense;
+        return expenses.register(request);
     }
 
     @GetMapping("/api/expenses/{id}")
