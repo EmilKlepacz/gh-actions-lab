@@ -14,9 +14,15 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 
+import lombok.AccessLevel;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+
 import com.example.budget.dto.CreateBudget;
 
 @Entity
+@Getter
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class Budget {
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
@@ -37,9 +43,6 @@ public class Budget {
 
     private Instant createdAt;
 
-    protected Budget() {
-    }
-
     public Budget(CreateBudget request) {
         this.userId = request.userId();
         this.category = request.category();
@@ -58,37 +61,5 @@ public class Budget {
 
     public void updateLimit(BigDecimal limit) {
         monthlyLimit = limit;
-    }
-
-    public UUID getId() {
-        return id;
-    }
-
-    public UUID getUserId() {
-        return userId;
-    }
-
-    public ExpenseCategory getCategory() {
-        return category;
-    }
-
-    public String getCurrency() {
-        return currency;
-    }
-
-    public BigDecimal getMonthlyLimit() {
-        return monthlyLimit;
-    }
-
-    public BigDecimal getSpentAmount() {
-        return spentAmount;
-    }
-
-    public LocalDate getBudgetMonth() {
-        return budgetMonth;
-    }
-
-    public Instant getCreatedAt() {
-        return createdAt;
     }
 }

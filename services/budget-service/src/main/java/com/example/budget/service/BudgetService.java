@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
+import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -18,22 +19,21 @@ import com.example.budget.dto.BudgetResponse;
 import com.example.budget.dto.CreateBudget;
 import com.example.budget.dto.RegisteredExpense;
 import com.example.budget.entity.Budget;
+import com.example.budget.mapper.BudgetMapper;
 import com.example.budget.repository.BudgetRepository;
 
 @Service
+@RequiredArgsConstructor
 public class BudgetService {
     private static final BigDecimal MAX_SPENT = new BigDecimal("99999999999999999.99");
 
     private final BudgetRepository repository;
-
-    public BudgetService(BudgetRepository repository) {
-        this.repository = repository;
-    }
+    private final BudgetMapper mapper;
 
     @Transactional
     public BudgetResponse create(CreateBudget request) {
         try {
-            return BudgetResponse.from(repository.saveAndFlush(new Budget(request)));
+            return mapper.toResponse(repository.saveAndFlush(new Budget(request)));
         } catch (DataIntegrityViolationException ex) {
             if (ex.getMostSpecificCause() instanceof SQLException sql && "23505".equals(sql.getSQLState())) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "Budget already exists", ex);
@@ -43,19 +43,19 @@ public class BudgetService {
     }
 
     public BudgetResponse get(UUID id) {
-        return BudgetResponse.from(repository.findById(id).orElseThrow(BudgetService::notFound));
+        return mapper.toResponse(repository.findById(id).orElseThrow(BudgetService::notFound));
     }
 
     public List<BudgetResponse> list(UUID userId, YearMonth month) {
         return repository.findByUserIdAndBudgetMonthOrderByCategory(userId, month.atDay(1))
-                .stream().map(BudgetResponse::from).toList();
+                .stream().map(mapper::toResponse).toList();
     }
 
     @Transactional
     public BudgetResponse updateLimit(UUID id, BigDecimal limit) {
         var budget = repository.findLockedById(id).orElseThrow(BudgetService::notFound);
         budget.updateLimit(limit);
-        return BudgetResponse.from(budget);
+        return mapper.toResponse(budget);
     }
 
     @Transactional

@@ -12,9 +12,15 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 
+import lombok.AccessLevel;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+
 import com.example.notification.dto.CreateNotification;
 
 @Entity
+@Getter
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class Notification {
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
@@ -34,9 +40,6 @@ public class Notification {
 
     private Instant createdAt;
 
-    protected Notification() {
-    }
-
     public Notification(CreateNotification request) {
         this.userId = request.userId();
         this.type = request.type();
@@ -49,33 +52,5 @@ public class Notification {
             read = true;
             readAt = Instant.now().truncatedTo(ChronoUnit.MICROS);
         }
-    }
-
-    public UUID getId() {
-        return id;
-    }
-
-    public UUID getUserId() {
-        return userId;
-    }
-
-    public NotificationType getType() {
-        return type;
-    }
-
-    public String getMessage() {
-        return message;
-    }
-
-    public boolean isRead() {
-        return read;
-    }
-
-    public Instant getReadAt() {
-        return readAt;
-    }
-
-    public Instant getCreatedAt() {
-        return createdAt;
     }
 }

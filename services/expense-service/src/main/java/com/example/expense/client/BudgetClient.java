@@ -3,8 +3,7 @@ package com.example.expense.client;
 import java.net.http.HttpClient;
 import java.time.Duration;
 
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -17,8 +16,8 @@ import org.springframework.web.server.ResponseStatusException;
 import com.example.expense.dto.ExpenseResponse;
 
 @Component
+@Slf4j
 public class BudgetClient {
-    private static final Logger log = LoggerFactory.getLogger(BudgetClient.class);
     private final RestClient client;
 
     public BudgetClient(@Value("${clients.budget-service.base-url}") String baseUrl,
