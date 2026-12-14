@@ -2,6 +2,7 @@ package com.example.testing;
 
 import org.junit.jupiter.api.Test;
 
+/** Checks spending and notifications over HTTP against an already-running stack with configurable URLs. */
 class RunningStackSmokeIT {
     @Test
     void spendingCrossesTheBudgetTwice() throws Exception {

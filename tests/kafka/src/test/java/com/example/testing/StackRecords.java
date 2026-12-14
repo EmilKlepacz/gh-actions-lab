@@ -29,6 +29,7 @@ import static com.example.testing.Spending.JSON;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
+/** Observes Kafka records and offsets, validates event schemas and republishes records to test retries and deduplication. */
 record StackRecords(String broker) {
     static final String EXPENSE = "expense.registered.v1";
     static final String CROSSING = "budget.exceeded.v1";

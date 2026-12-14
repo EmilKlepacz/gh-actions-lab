@@ -5,7 +5,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 
-/** Owns the processes of one test, including when Maven or the IDE terminates its JVM. */
+/** Tracks test subprocesses and runs cleanup on close or JVM shutdown, including optional Compose teardown. */
 final class TestProcesses implements AutoCloseable {
     private final List<Process> children = new ArrayList<>();
     private final ProcessBuilder teardown;

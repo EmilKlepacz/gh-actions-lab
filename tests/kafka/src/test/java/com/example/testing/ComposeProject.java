@@ -14,6 +14,7 @@ import java.util.concurrent.TimeUnit;
 import static com.example.testing.ServiceJvms.ROOT;
 import static org.assertj.core.api.Assertions.assertThat;
 
+/** Manages an isolated Compose project, temporary credentials, SQL access and container/volume cleanup. */
 class ComposeProject implements AutoCloseable {
     private final Map<String, String> env = new HashMap<>();
     private final Path temp;

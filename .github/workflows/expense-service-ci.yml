@@ -24,6 +24,8 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+      - name: Install shared Kafka recovery support
+        run: services/expense-service/mvnw -B -ntp -f tests/kafka/pom.xml -DskipTests install
       - name: Run unit and integration tests
         working-directory: services/expense-service
         run: ./mvnw verify -Ppostgres-it

@@ -15,6 +15,7 @@ import static com.example.testing.StackRecords.EXPENSE;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
+/** Exercises packaged services with H2 and embedded Kafka, checking event contracts and duplicate handling. */
 @EmbeddedKafka(partitions = 3, topics = {"expense.registered.v1", "expense.registered.v1.DLT",
         "budget.exceeded.v1", "budget.exceeded.v1.DLT"}, brokerProperties = "auto.create.topics.enable=false")
 class EmbeddedSpendingIT {

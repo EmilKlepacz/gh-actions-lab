@@ -16,6 +16,7 @@ import tools.jackson.databind.json.JsonMapper;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
+/** Shares HTTP operations and eventual-state assertions for spending scenarios across stack test environments. */
 record Spending(String expense, String budget, String notification) {
     static final JsonMapper JSON = JsonMapper.builder().build();
     static final Duration TIMEOUT = Duration.ofSeconds(
@@ -83,6 +84,7 @@ record Spending(String expense, String budget, String notification) {
         }
     }
 
+    /** Crosses two budget limits and verifies totals, notification contents and the preserved read status. */
     Account scenario() throws Exception {
         var account = account(100);
         account.spend("80");

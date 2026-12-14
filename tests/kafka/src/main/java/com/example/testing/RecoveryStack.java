@@ -30,6 +30,10 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+/**
+ * Runs one service against isolated Kafka and PostgreSQL containers for recovery tests.
+ * Keeps infrastructure alive across application restarts and exposes records, offsets and SQL state.
+ */
 public class RecoveryStack implements AutoCloseable {
     private final KafkaContainer kafka = new KafkaContainer("apache/kafka:4.1.2")
             .withEnv("KAFKA_AUTO_CREATE_TOPICS_ENABLE", "false");
@@ -45,6 +49,7 @@ public class RecoveryStack implements AutoCloseable {
         db = new JdbcTemplate(new DriverManagerDataSource(pg.getJdbcUrl(), pg.getUsername(), pg.getPassword()));
     }
 
+    /** Restarts the application with consumers and the outbox publisher independently enabled or disabled. */
     public ConfigurableApplicationContext start(boolean listeners, boolean publisher) {
         stop();
         context = new SpringApplicationBuilder(application).run("--spring.profiles.active=postgres",
@@ -56,6 +61,7 @@ public class RecoveryStack implements AutoCloseable {
         return context;
     }
 
+    /** Stops only the application, preserving broker records and database contents for restart assertions. */
     public void stop() {
         if (context != null) {
             context.close();
@@ -115,6 +121,7 @@ public class RecoveryStack implements AutoCloseable {
         }
     }
 
+    /** Simulates a database outage or recovery; disabling access also terminates existing connections. */
     public void databaseAvailable(boolean available) {
         String url = pg.getJdbcUrl().replace("/" + pg.getDatabaseName(), "/postgres");
         var admin = new JdbcTemplate(new DriverManagerDataSource(url, pg.getUsername(), pg.getPassword()));

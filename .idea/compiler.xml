@@ -6,6 +6,8 @@
         <sourceOutputDir name="target/generated-sources/annotations" />
         <sourceTestOutputDir name="target/generated-test-sources/test-annotations" />
         <outputRelativeToContentRoot value="true" />
+        <module name="kafka-stack-tests" />
+        <module name="kafka-dlt" />
       </profile>
       <profile name="Annotation profile for notification-service" enabled="true">
         <sourceOutputDir name="target/generated-sources/annotations" />
@@ -33,6 +35,8 @@
       <module name="budget-service" options="-parameters" />
       <module name="expense-service" options="-parameters" />
       <module name="gh-actions-lab" options="-parameters" />
+      <module name="kafka-dlt" options="-parameters" />
+      <module name="kafka-stack-tests" options="-parameters" />
       <module name="notification-service" options="-parameters" />
     </option>
   </component>

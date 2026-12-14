@@ -17,6 +17,7 @@ import static com.example.testing.StackRecords.GROUP;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
+/** Verifies stack recovery after outages, durable records and offsets, DLT replay, retries and host JVM access. */
 class ComposeRecoveryIT {
     private static final String DLT_JAR = "tools/kafka-dlt/target/kafka-dlt.jar";
     private static final String BROKER = "localhost:9092";
@@ -26,7 +27,7 @@ class ComposeRecoveryIT {
     @Test
     void stackRecoversAndRemainsReachableFromHost(@TempDir Path temp) throws Exception {
         try (var project = new ComposeProject(temp)) {
-            project.run("services/expense-service/mvnw", "-B", "-ntp", "-f", "tools/kafka-dlt/pom.xml", "verify");
+            project.run("tools/kafka-dlt/mvnw", "-B", "-ntp", "-f", "tools/kafka-dlt/pom.xml", "verify");
             project.run("./scripts/run-kafka-local.sh");
             api.scenario();
             var account = api.account(1);

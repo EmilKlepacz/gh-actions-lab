@@ -3,6 +3,9 @@
 Three independent Java 21 / Spring Boot 4.1.3 applications each have their own
 Maven wrapper, Docker build, datasource and Flyway migration history.
 
+See [README_DLT: testing dead-letter delivery and using the recovery operator](README_DLT.md)
+for a walkthrough of invalid events, inspection, repair and replay.
+
 | Service | Host port | Database |
 | --- | --- | --- |
 | expense-service | 8081 | expense_db |
@@ -126,6 +129,31 @@ alongside Kafka offsets. Stop host JVMs first when switching back to Compose.
 To stop Compose and preserve both named volumes, run
 `docker compose -f compose.yml -f compose.kafka.yml down`.
 
+## Restart with empty PostgreSQL and Kafka data
+
+**This permanently deletes this Compose project's database data and Kafka history.**
+Stop services running in IntelliJ or another host terminal, and stop console
+consumers with Ctrl+C. From the repository root, run:
+
+```sh
+docker compose -f compose.yml -f compose.kafka.yml down \
+  --volumes --remove-orphans
+
+./scripts/run-kafka-local.sh
+```
+
+`down` stops and removes the stack's containers and networks. `--volumes` removes
+the `service_databases` and `kafka_data` volumes: all expenses, budgets,
+notifications, outbox/inbox records, Kafka events and consumer offsets are deleted.
+`--remove-orphans` also removes containers from the same Compose project whose
+services are no longer defined in these Compose files. The `.env` file is retained.
+
+The startup script recreates PostgreSQL and Kafka storage, provisions empty topics
+and starts the applications, which apply Flyway migrations to the fresh databases.
+Run the spending or [DLT walkthrough](README_DLT.md) again with fresh demo data.
+Use the newly printed DLT partition and offset rather than coordinates from an
+earlier run. For a restart that preserves data, omit `--volumes`.
+
 ## Run the tests
 
 From any service directory, for example `services/expense-service`, use JDK 21
@@ -139,7 +167,25 @@ and that service's Maven wrapper.
 
 Docker-backed tests create isolated containers. When Docker Desktop uses a
 per-user socket, export `DOCKER_HOST="$(docker context inspect --format '{{.Endpoints.docker.Host}}')"`
-in the test shell. The shared recovery test harness lives under `tests/kafka/java`.
+in the test shell. The `tests/kafka` Maven module uses the standard Java layout:
+shared recovery support lives under `src/main/java`, and stack tests and their
+helpers live under `src/test/java`. Import `tests/kafka/pom.xml` alongside the three
+service POMs in your IDE. Enable the Maven `postgres-it` profile and reload Maven
+projects to resolve the service recovery tests and their shared support dependency.
+Only the Kafka module owns the `RecoveryStack` source folder; services use its JAR
+as a test dependency rather than registering the same folder in several modules.
+
+Before running a service's `postgres-it` tests from the command line, install the
+shared support from the repository root (repeat after changing `RecoveryStack`):
+
+```sh
+services/expense-service/mvnw -f tests/kafka/pom.xml -DskipTests install
+```
+
+The service CI workflows perform this step automatically. See the
+[Kafka test documentation and recovery flowchart](tests/kafka/README.md) for the
+source layout, IDE setup and scenario coverage.
+
 Service recovery tests and full-stack event tests use `KafkaTestUtils` from
 `spring-kafka-test` to produce test events and read records for assertions.
 JUnit Jupiter 5 runs the unit suite and Boot's Jupiter 6 runs Spring integration tests.

@@ -23,6 +23,7 @@ import static com.example.testing.RecoveryStack.await;
 import static com.example.testing.RecoveryStack.bytes;
 import static org.assertj.core.api.Assertions.assertThat;
 
+/** Checks notification deduplication and read-state preservation across replay, invalid events and database outages. */
 @Tag("postgres")
 class ConsumerRecoveryIT {
     private static final String TOPIC = "budget.exceeded.v1";

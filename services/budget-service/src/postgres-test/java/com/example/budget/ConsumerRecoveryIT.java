@@ -26,6 +26,7 @@ import static com.example.testing.RecoveryStack.await;
 import static com.example.testing.RecoveryStack.bytes;
 import static org.assertj.core.api.Assertions.assertThat;
 
+/** Checks expense deduplication, offset recovery, invalid-event quarantine and processing after database outages. */
 @Tag("postgres")
 class ConsumerRecoveryIT {
     private static final String TOPIC = "expense.registered.v1";

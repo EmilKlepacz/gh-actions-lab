@@ -9,7 +9,7 @@ import java.util.regex.Pattern;
 
 import static org.awaitility.Awaitility.await;
 
-/** Launch the actual packaged services with separate classpaths and databases. */
+/** Launches packaged services in separate JVMs, captures logs and waits for HTTP readiness before returning. */
 class ServiceJvms implements AutoCloseable {
     static final Path ROOT = Path.of(System.getProperty("basedir", "."), "../..").toAbsolutePath().normalize();
     static final List<String> SERVICES = List.of("expense", "budget", "notification");

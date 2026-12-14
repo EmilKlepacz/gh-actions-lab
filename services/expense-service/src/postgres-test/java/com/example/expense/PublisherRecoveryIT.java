@@ -15,6 +15,7 @@ import com.example.testing.RecoveryStack;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+/** Verifies ordered outbox retries and identical event redelivery after acknowledgement and restart failures. */
 @Tag("postgres")
 class PublisherRecoveryIT {
     @Test

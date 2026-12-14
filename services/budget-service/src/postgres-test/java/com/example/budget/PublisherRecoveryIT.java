@@ -17,6 +17,7 @@ import com.example.testing.RecoveryStack;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+/** Verifies ordered budget-event publication and identical retries when the published marker cannot be saved. */
 @Tag("postgres")
 class PublisherRecoveryIT {
     @Test
