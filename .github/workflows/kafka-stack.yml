@@ -1,0 +1,30 @@
+name: Kafka spending flow
+on:
+  push:
+    paths:
+      - 'services/**'
+      - 'contracts/events/**'
+      - 'compose*.yml'
+      - '.env.example'
+      - 'infrastructure/**'
+      - 'scripts/**'
+      - 'tools/kafka-dlt/**'
+      - 'tests/kafka/**'
+      - '.github/workflows/kafka-stack.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  recovery:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Run spending against embedded KRaft
+        run: ./scripts/kafka-embedded-test.sh
+      - name: Run Compose recovery and host JVM scenarios
+        run: services/expense-service/mvnw -B -ntp -f tests/kafka/pom.xml -Dtest=ComposeRecoveryIT test

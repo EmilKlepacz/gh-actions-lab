@@ -1,4 +1,23 @@
 spring:
+  kafka:
+    bootstrap-servers: ${SPRING_KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    producer:
+      acks: all
+      key-serializer: org.apache.kafka.common.serialization.ByteArraySerializer
+      value-serializer: org.apache.kafka.common.serialization.ByteArraySerializer
+      properties:
+        enable.idempotence: true
+        max.block.ms: 3000
+        request.timeout.ms: 3000
+        delivery.timeout.ms: 5000
+    consumer:
+      group-id: budget-service-v1
+      enable-auto-commit: false
+      auto-offset-reset: earliest
+      value-deserializer: org.apache.kafka.common.serialization.ByteArrayDeserializer
+      key-deserializer: org.apache.kafka.common.serialization.ByteArrayDeserializer
+    listener:
+      ack-mode: record
   application:
     name: budget-service
   jackson:
@@ -17,10 +36,8 @@ spring:
     enabled: true
     locations: classpath:db/migration
 
-clients:
-  notification-service:
-    read-timeout: 5s
-    base-url: ${NOTIFICATION_SERVICE_URL:http://localhost:8083}
+management:
+  endpoints.web.exposure.include: health,metrics
 
 server:
   port: 8080

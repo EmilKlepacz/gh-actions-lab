@@ -1,0 +1,15 @@
+{
+  "eventId": "3cd62875-327a-474e-a76e-22282f09246b",
+  "eventType": "ExpenseRegistered",
+  "schemaVersion": 1,
+  "occurredAt": "2026-12-01T10:00:00Z",
+  "correlationId": "7d3473c6-e461-4160-a119-814adf7df5fd",
+  "payload": {
+    "expenseId": "51c97533-7a38-439e-aa9f-4b5fcb1cffba",
+    "userId": "e88ccca4-f970-4a7b-8028-b2aa63eb6116",
+    "amount": "5.00",
+    "currency": "PLN",
+    "category": "GROCERIES",
+    "expenseDate": "2026-12-01"
+  }
+}

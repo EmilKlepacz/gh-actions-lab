@@ -1,4 +1,15 @@
 spring:
+  kafka:
+    bootstrap-servers: ${SPRING_KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    producer:
+      acks: all
+      key-serializer: org.apache.kafka.common.serialization.ByteArraySerializer
+      value-serializer: org.apache.kafka.common.serialization.ByteArraySerializer
+      properties:
+        enable.idempotence: true
+        max.block.ms: 3000
+        request.timeout.ms: 3000
+        delivery.timeout.ms: 5000
   application:
     name: expense-service
   jackson:
@@ -17,10 +28,8 @@ spring:
     enabled: true
     locations: classpath:db/migration
 
-clients:
-  budget-service:
-    read-timeout: 12s
-    base-url: ${BUDGET_SERVICE_URL:http://localhost:8082}
+management:
+  endpoints.web.exposure.include: health,metrics
 
 server:
   port: 8080

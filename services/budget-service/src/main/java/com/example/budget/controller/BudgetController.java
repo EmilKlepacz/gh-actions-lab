@@ -17,10 +17,8 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
-import com.example.budget.client.NotificationClient;
 import com.example.budget.dto.BudgetResponse;
 import com.example.budget.dto.CreateBudget;
-import com.example.budget.dto.RegisteredExpense;
 import com.example.budget.dto.UpdateLimit;
 import com.example.budget.service.BudgetService;
 
@@ -28,7 +26,6 @@ import com.example.budget.service.BudgetService;
 @RequiredArgsConstructor
 public class BudgetController {
     private final BudgetService budgets;
-    private final NotificationClient notifications;
 
     @PostMapping("/api/budgets")
     @ResponseStatus(HttpStatus.CREATED)
@@ -50,11 +47,5 @@ public class BudgetController {
     @PatchMapping("/api/budgets/{id}/limit")
     public BudgetResponse updateLimit(@PathVariable UUID id, @Valid @RequestBody UpdateLimit request) {
         return budgets.updateLimit(id, request.monthlyLimit());
-    }
-
-    @PostMapping("/internal/budgets/expenses")
-    @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void process(@Valid @RequestBody RegisteredExpense expense) {
-        budgets.process(expense).ifPresent(notifications::send);
     }
 }
