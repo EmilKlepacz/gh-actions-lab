@@ -5,4 +5,4 @@ for service in expense budget notification; do
   dir="services/$service-service"
   "$dir/mvnw" -f "$dir/pom.xml" -DskipTests package
 done
-exec services/expense-service/mvnw -f tests/kafka/pom.xml -Dtest=EmbeddedSpendingIT test
+exec services/expense-service/mvnw -f tests/kafka/pom.xml -Dtest=KafkaSpendingIT test

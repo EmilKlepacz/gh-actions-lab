@@ -1,6 +1,5 @@
 package com.example.testing;
 
-import java.io.IOException;
 import java.math.BigDecimal;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -35,11 +34,6 @@ record Spending(String expense, String budget, String notification) {
 
     static JsonNode get(String url) throws Exception {
         return request("GET", url, null, 200);
-    }
-
-    static void ready(String url) {
-        await().alias(url + " health").atMost(Duration.ofSeconds(120)).ignoreException(IOException.class)
-                .untilAsserted(() -> assertThat(get(url + "/actuator/health").required("status").asString()).isEqualTo("UP"));
     }
 
     Account account(int limit) throws Exception {

@@ -163,45 +163,21 @@ and that service's Maven wrapper.
 | --- | --- |
 | `./mvnw test` | Service unit tests |
 | `./mvnw verify` | Unit and broker-independent H2 integration tests |
-| `./mvnw verify -Ppostgres-it` | Also runs PostgreSQL migrations/business tests and real Kafka/PostgreSQL recovery tests |
+| `./mvnw verify -Ppostgres-it` | Also runs migrations and business tests against PostgreSQL with Testcontainers |
 
-Docker-backed tests create isolated containers. When Docker Desktop uses a
-per-user socket, export `DOCKER_HOST="$(docker context inspect --format '{{.Endpoints.docker.Host}}')"`
-in the test shell. The `tests/kafka` Maven module uses the standard Java layout:
-shared recovery support lives under `src/main/java`, and stack tests and their
-helpers live under `src/test/java`. Import `tests/kafka/pom.xml` alongside the three
-service POMs in your IDE. Enable the Maven `postgres-it` profile and reload Maven
-projects to resolve the service recovery tests and their shared support dependency.
-Only the Kafka module owns the `RecoveryStack` source folder; services use its JAR
-as a test dependency rather than registering the same folder in several modules.
-
-Before running a service's `postgres-it` tests from the command line, install the
-shared support from the repository root (repeat after changing `RecoveryStack`):
+From the repository root, run the [Kafka tests](tests/kafka/README.md) with JDK 21 and Docker.
 
 ```sh
-services/expense-service/mvnw -f tests/kafka/pom.xml -DskipTests install
+./scripts/kafka-test.sh
 ```
 
-The service CI workflows perform this step automatically. See the
-[Kafka test documentation and recovery flowchart](tests/kafka/README.md) for the
-source layout, IDE setup and scenario coverage.
+Testcontainers starts Kafka and all three services on an isolated network.
+The test submits an expense, validates both Kafka events, and waits for the
+budget and notification APIs to reflect the purchase. It also checks that
+both consumers forward malformed messages to their dead-letter topics.
 
-Service recovery tests and full-stack event tests use `KafkaTestUtils` from
-`spring-kafka-test` to produce test events and read records for assertions.
-JUnit Jupiter 5 runs the unit suite and Boot's Jupiter 6 runs Spring integration tests.
-
-From the repository root, run the Kafka spending and recovery tests with JDK 21.
-
-| Command | Infrastructure and coverage |
-| --- | --- |
-| `./scripts/kafka-embedded-test.sh` | Builds the three service JARs, starts them on ephemeral ports with H2 and Spring Kafka Test’s embedded KRaft broker, and exercises spending and event delivery. |
-| `./scripts/kafka-smoke-test.sh` | Runs the same HTTP spending assertions against an already-running stack. Override service addresses with `EXPENSE_URL`, `BUDGET_URL` and `NOTIFICATION_URL`. |
-| `services/expense-service/mvnw -f tests/kafka/pom.xml -Dtest=ComposeRecoveryIT test` | Tests consumer and broker outages, volume and offset persistence, post-ack retries, DLT repair/replay, and host JVM access to Kafka and PostgreSQL. |
-
-The Compose recovery test needs Docker Compose v2, Bash, curl and free loopback ports
-5432, 9092, 8081, 8082 and 8083. The test builds the Java DLT operator and creates a unique Compose project with temporary
-database passwords and removes that project’s containers and volumes on exit.
-[DLT operator setup](docs/architecture.md)
+To check a stack you already have running, use `./scripts/kafka-smoke-test.sh`.
+Override the HTTP addresses with `EXPENSE_URL`, `BUDGET_URL` and `NOTIFICATION_URL`.
 
 ## Provisioning, migrations and persistence
 

@@ -4,10 +4,7 @@ on:
     paths:
       - 'services/**'
       - 'contracts/events/**'
-      - 'compose*.yml'
-      - '.env.example'
-      - 'infrastructure/**'
-      - 'scripts/**'
+      - 'scripts/kafka-test.sh'
       - 'tools/kafka-dlt/**'
       - 'tests/kafka/**'
       - '.github/workflows/kafka-stack.yml'
@@ -15,7 +12,7 @@ on:
 permissions:
   contents: read
 jobs:
-  recovery:
+  spending:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -24,7 +21,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      - name: Run spending against embedded KRaft
-        run: ./scripts/kafka-embedded-test.sh
-      - name: Run Compose recovery and host JVM scenarios
-        run: services/expense-service/mvnw -B -ntp -f tests/kafka/pom.xml -Dtest=ComposeRecoveryIT test
+      - name: Verify the dead-letter tool
+        run: tools/kafka-dlt/mvnw -B -ntp -f tools/kafka-dlt/pom.xml verify
+      - name: Test Kafka event flow with Testcontainers
+        run: ./scripts/kafka-test.sh
