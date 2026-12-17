@@ -145,5 +145,5 @@ unset DLT_DEMO_DIR
 ```
 
 For `budget.exceeded.v1.DLT`, use `budget.exceeded.v1` as the operator's source
-argument. See the [Kafka tests](tests/kafka/README.md) and
-[operations guide](docs/architecture.md) for additional recovery cases.
+argument. See the [Kafka tests](tests/kafka/README.md) for automated DLT checks
+and the [operations guide](docs/architecture.md) for recovery procedures.

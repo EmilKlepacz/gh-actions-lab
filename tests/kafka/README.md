@@ -1,85 +1,35 @@
-# Kafka tests
+# Kafka event flow
 
-This Maven module contains shared recovery support and tests of the complete
-expense → budget → notification flow. Use JDK 21.
-
-## Source layout and IDE setup
-
-- `src/main/java/com/example/testing/RecoveryStack.java` provides Kafka and
-  PostgreSQL containers, application restarts, record/offset inspection and
-  database outage simulation for individual service recovery tests.
-- `src/test/java/com/example/testing` contains the stack tests and their helpers.
-- Each service's `src/postgres-test/java` contains its publisher or consumer
-  recovery tests. These sources and their dependencies are enabled by the Maven
-  `postgres-it` profile.
-
-Import this `pom.xml` and the three service POMs into IntelliJ. In the Maven tool
-window, enable `postgres-it` under **Profiles**, then reload all Maven projects.
-The services resolve `RecoveryStack` through a test-scoped dependency on
-`com.example:kafka-stack-tests`, which IntelliJ can link to this module.
-Do not mark this module's source directory as a source root of the service modules.
-
-`ComposeRecoveryIT` uses `ComposeProject`, `ServiceJvms`, `Spending` and
-`StackRecords`; it does not use `RecoveryStack`. Those stack helpers are in the
-same module's standard test source directory.
-
-## Running tests
-
-Run the following commands from the repository root.
-
-Before running a service's recovery tests from the command line, install the
-shared support JAR. Repeat this step after modifying `RecoveryStack`; CI installs
-it before each service verification job.
+Run from the repository root with JDK 21 and Docker.
 
 ```sh
-services/expense-service/mvnw -f tests/kafka/pom.xml -DskipTests install
+./scripts/kafka-test.sh
 ```
 
-Then run `./mvnw verify -Ppostgres-it` from the desired service directory.
-Docker is required for the Kafka/PostgreSQL containers. The profile keeps the
-shared helper out of production dependencies and production application JARs.
-Normal service unit/H2 tests and Docker image builds do not need this dependency.
+The script packages each service and runs [KafkaSpendingIT](src/test/java/com/example/testing/KafkaSpendingIT.java).
+Testcontainers starts a Kafka broker and three Java containers on a private
+network. Each service uses its own in-memory H2 database. The test reaches
+the services and Kafka through dynamically assigned host ports.
 
-| Command | Coverage |
-| --- | --- |
-| `./scripts/kafka-embedded-test.sh` | Packaged services with H2 and embedded Kafka; spending, event contracts and duplicate handling. |
-| `./scripts/kafka-smoke-test.sh` | HTTP spending assertions against an already-running stack. |
-| `services/expense-service/mvnw -f tests/kafka/pom.xml -Dtest=ComposeRecoveryIT test` | Docker Compose outages, persistence, DLT repair/replay, post-ack retries and host JVM connectivity. |
+## Follow one expense
 
-## Recovery test flow
+1. Create a 100 PLN grocery budget and register a 105 PLN expense over HTTP.
+2. Read `expense.registered.v1` and match the expense ID from the HTTP response.
+3. Check that the budget shows 105 PLN spent and that `budget.exceeded.v1`
+   identifies the same expense, budget and correlation ID.
+4. Fetch the user's notifications and check for one budget alert with the correct amounts.
 
-```mermaid
-flowchart TD
-    S["Recovery test cases"] --> A["Stop a consumer service"]
-    A --> A1["Publish while it is stopped"]
-    A1 --> A2["Restart → backlog processed"]
+[StackRecords](src/test/java/com/example/testing/StackRecords.java) checks the
+record keys and validates the messages against [the schemas](../../contracts/events).
+Awaitility waits for records, totals and notifications for up to 30 seconds
+each. Set `SMOKE_TIMEOUT_SECONDS` to adjust the timeout.
 
-    S --> B["Stop Kafka"]
-    B --> B1["Create expense → event stays in outbox"]
-    B1 --> B2["Restore stack → pending event delivered"]
+A separate parameterized test sends malformed JSON to each topic and checks
+that its consumer preserves the key and value on the corresponding `.DLT` topic.
+For manual repair and replay, see the [DLT guide](../../README_DLT.md).
 
-    S --> C["Publish invalid event"]
-    C --> C1["Move event to dead-letter topic"]
-    C1 --> C2["Inspect → repair → replay"]
+## Check a running stack
 
-    S --> D["Kafka accepts event, but DB cannot mark it published"]
-    D --> D1["Publisher sends the same event again"]
-    D1 --> D2["Consumer deduplicates → one business effect"]
-
-    S --> E["DB commits, but consumer offset is not committed"]
-    E --> E1["Restart → Kafka redelivers event"]
-    E1 --> E2["Consumer deduplicates → one business effect"]
-```
-
-| Case | Tests and assertions |
-| --- | --- |
-| A: consumer downtime | `ComposeRecoveryIT` stops budget and notification services in turn, then verifies backlog processing after restart. |
-| B: Kafka downtime | `ComposeRecoveryIT` verifies that the expense remains saved, the event waits in the outbox, records and offsets survive stack recreation, and delivery resumes. |
-| C: invalid events | `ComposeRecoveryIT` inspects, repairs and replays a DLT record. Service `ConsumerRecoveryIT` tests cover malformed/unsupported events and a missing DLT. |
-| D: publication marker failure | Service `PublisherRecoveryIT` tests verify identical retries and ordering across restart. `ComposeRecoveryIT` forces retries in both publishers and checks business totals and notification counts. |
-| E: offset commit gap | Service `ConsumerRecoveryIT` tests commit business changes without committing the Kafka offset, then restart and verify deduplication. |
-
-The consumer recovery tests also block database connections, verify that offsets
-do not advance during the outage, and check that processing resumes after recovery.
-Tests poll for observable results with time limits; duplicate assertions wait for
-the corresponding consumer offsets before checking that business state is unchanged.
+`./scripts/kafka-smoke-test.sh` exercises two budget crossings and notification
+read status using HTTP only. It expects services on localhost ports 8081,
+8082 and 8083, or the URLs in `EXPENSE_URL`, `BUDGET_URL` and `NOTIFICATION_URL`.
